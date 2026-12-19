@@ -20,9 +20,9 @@
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: var(--text); background: var(--grau); font-size: 17px; }
-  header { background: #fff; color: #111; border-bottom: 4px solid #00843D; padding: 10px 14px 12px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; position: sticky; top: 0; z-index: 5; }
-  header h1 { font-size: 18px; margin: 0; }
-  header .appIcon { width: 84px; height: 84px; border-radius: 19px; display: block; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+  header { background: #fff; color: #111; border-bottom: 4px solid #00843D; padding: 10px 14px 12px; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 8px; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 17px; margin: 0; overflow-wrap: anywhere; }
+  header .appIcon { width: 92px; height: 92px; border-radius: 21px; display: block; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
   .logoGross { display: block; height: 110px; width: auto; margin: 4px auto 14px; }
   header .wer { font-size: 14px; opacity: .9; text-align: right; }
   header button { background: none; border: 1px solid #999; color: #111; border-radius: 6px; padding: 4px 8px; font-size: 13px; margin-top: 2px; }
