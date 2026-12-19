@@ -120,6 +120,24 @@ html.thema4, html.thema5, html.thema6, html.thema7 { --rand: #b9c0c8; }
 .thema4 .gross, .thema5 .gross, .thema6 .gross, .thema7 .gross { box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 .thema4 #laden, .thema5 #laden, .thema6 #laden, .thema7 #laden { color: #fff; }
 </style>
+<style>
+/* ---- Thema 8: Marcels Eingabemaske, dunkles Anthrazit, weiße Schrift ---- */
+html.thema8 { --hg: #2a2e32; --blau: #1d4f7c; --rand: #5f676f; --text: #ffffff; color-scheme: dark; }
+.thema8 body { background: var(--hg); color: #fff; }
+.thema8 header { background: #1b1e21; color: #fff; }
+.thema8 header button { color: #fff; border-color: #8a9299; }
+.thema8 .karte { background: #202429; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
+.thema8 label, .thema8 h2, .thema8 h3, .thema8 td, .thema8 th { color: #fff; }
+.thema8 input, .thema8 select, .thema8 .menge button, .thema8 .tabs button, .thema8 .wahl button, .thema8 .chips button { background: #242a2f; color: #fff; border-color: var(--rand); }
+.thema8 input::placeholder { color: #9aa1a8; }
+.thema8 .tabs button.aktiv { background: var(--blau); border-color: #3a76ad; }
+.thema8 .wahl button.aktiv, .thema8 .chips button.aktiv { background: #00843D; border-color: #00843D; }
+.thema8 .info, .thema8 .gruppe { background: #2b3540; }
+.thema8 .such .liste { background: #242a2f; border-color: var(--rand); }
+.thema8 .such .liste div, .thema8 th, .thema8 td { border-color: #3a4148; }
+.thema8 .such .liste div.hl { background: #2b3540; }
+.thema8 .klein, .thema8 .such .liste small, .thema8 #laden { color: #b7bdc3; }
+</style>
 </head>
 <body>
 <header>
@@ -236,7 +254,7 @@ window.ATTRAPPE = {
   anlegen: function () { return {ok:true,text:'Nur Vorschau, nichts gespeichert'}; }
 };
 localStorage.setItem('lagerMeffle.vorschau.user', JSON.stringify({name:'Marcel',pin:'0000'}));
-(function(){ var t=(location.search.match(/thema=(\d)/)||[])[1]; if(t) document.documentElement.className='thema'+t; })();
+(function(){ var t=(location.search.match(/thema=(\d)/)||[])[1]; if(t) document.documentElement.className='thema'+t; var f=(location.search.match(/farbe=([0-9a-fA-F]{6})/)||[])[1]; if(f) document.documentElement.style.setProperty('--hg','#'+f); })();
 </script>
 <script>
 (function () {
