@@ -217,7 +217,7 @@ window.ATTRAPPE = {
   buchen: function (d) { return {ok:true,text:d.aktion+': '+d.menge+' '+d.nr+' auf '+d.platz+' (nur Vorschau, nichts gespeichert)',rest:''}; },
   anlegen: function () { return {ok:true,text:'Nur Vorschau, nichts gespeichert'}; }
 };
-localStorage.setItem('lagerMeffle.v1.user', JSON.stringify({name:'Marcel',pin:'0000'}));
+localStorage.setItem('lagerMeffle.vorschau.user', JSON.stringify({name:'Marcel',pin:'0000'}));
 (function(){ var t=(location.search.match(/thema=(\d)/)||[])[1]; if(t) document.documentElement.className='thema'+t; })();
 </script>
 <script>
@@ -265,7 +265,7 @@ localStorage.setItem('lagerMeffle.v1.user', JSON.stringify({name:'Marcel',pin:'0
 
   // ---------- Zustand ----------
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [] };
-  var SPEICHER = 'lagerMeffle.v1';
+  var SPEICHER = 'lagerMeffle.vorschau';
 
   function einh(n, e) {
     if (Number(n) === 1) return e;
