@@ -626,7 +626,7 @@ localStorage.setItem('lagerMeffle.vorschau.user', JSON.stringify({name:'Marcel',
 })();
 // Offline-Hülle und Updates für die installierbare App (nicht in Google Apps Script)
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !/google/.test(location.hostname)) {
-  void 0.catch(function () {});
+  /* in der Vorschau kein Service Worker */
 }
 </script>
 </body>
