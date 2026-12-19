@@ -88,10 +88,10 @@ html.thema1, html.thema2 { --blau: #2f6fae; --grau: #2a2e32; --rand: #4b5259; --
 .thema1 .such .liste div.hl, .thema2 .such .liste div.hl { background: #2d3a47; }
 .thema1 .klein, .thema2 .klein, .thema1 .such .liste small, .thema2 .such .liste small, .thema1 #laden, .thema2 #laden { color: #a9b0b8; }
 /* ---- Thema 2: verschwommenes Lagerbild ---- */
-.thema2 body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: #1c1f22 url(bg.jpg) center / cover no-repeat; }
+.thema2 body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: #1c1f22 url(bg.jpg) center / cover no-repeat; filter: brightness(1.35); }
 .thema2 body { background: transparent; }
 .thema2 header { background: rgba(28,31,34,.82); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-.thema2 .karte { background: rgba(48,53,58,.86); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.thema2 .karte { background: rgba(44,48,53,.70); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 /* ---- Thema 3: heller Grauton ---- */
 html.thema3 { --grau: #d5d9de; --rand: #b9c0c8; }
 .thema3 header { background: #e3e6e9; }
