@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lager Meffle">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#1b2226">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -67,6 +67,49 @@
   .klein { font-size: 13px; color: #556; }
   .versteckt { display: none !important; }
   #laden { text-align: center; padding: 40px; color: #556; }
+  /* ===== Meffle Materiallager – Industrial Theme (Marcels Farbvorgabe) ===== */
+  :root {
+    --bg-dark: #161d21; --card-bg: #22292d; --input-bg: #32393d; --input-border: #555e63;
+    --text-white: #f4f7f8; --text-muted: #a0aab0; --safety-yellow: #c49b2d; --safety-black: #181d20;
+    --btn-green: #227c44; --btn-red: #b85d4d; --btn-purple: #6c4ea3; --meffle-green: #16a34a;
+    --gruen: var(--btn-green); --rot: var(--btn-red); --lila: var(--btn-purple);
+    --rand: var(--input-border); --text: var(--text-white); --grau: var(--bg-dark);
+    color-scheme: dark;
+  }
+  body {
+    color: var(--text-white); background-color: var(--bg-dark); min-height: 100vh;
+    background-image:
+      linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px),
+      radial-gradient(circle at 50% 60%, rgba(27,68,48,.45) 0%, rgba(22,29,33,.95) 75%);
+    background-size: 32px 32px, 32px 32px, 100% 100%;
+    background-attachment: fixed;
+  }
+  header { background: #1b2226; color: var(--text-white); border-bottom: 0; padding-bottom: 22px; }
+  header::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 10px;
+    background: repeating-linear-gradient(-45deg, var(--safety-yellow) 0 12px, var(--safety-black) 12px 24px);
+    border-bottom: 2px solid var(--meffle-green);
+  }
+  header button { color: var(--text-white); border-color: var(--input-border); }
+  .karte {
+    background: rgba(34,41,45,.92); border: 1px solid #3c464c; border-radius: 12px; padding: 16px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.4); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  }
+  label { color: var(--text-white); text-shadow: 0 0 8px rgba(255,255,255,.15); }
+  input, select { background-color: var(--input-bg); color: var(--text-white); border: 1px solid var(--input-border); outline: none; }
+  input::placeholder { color: var(--text-muted); }
+  input:focus, select:focus { border-color: var(--meffle-green); box-shadow: 0 0 0 2px rgba(22,163,74,.25); }
+  .tabs button, .wahl button, .chips button, .menge button { background: var(--card-bg); color: var(--text-white); border-color: var(--input-border); }
+  .tabs button.aktiv { background: #1d4f7c; border-color: #3a76ad; color: #fff; }
+  .wahl button.aktiv, .chips button.aktiv { background: var(--btn-green); border-color: var(--btn-green); }
+  .gross { color: var(--text-white); border-radius: 10px; }
+  .info, .gruppe { background: #2b353b; }
+  .such .liste { background: var(--input-bg); border-color: var(--input-border); }
+  .such .liste div, th, td { border-color: #3c464c; }
+  .such .liste div:active, .such .liste div.hl { background: #2b3a40; }
+  .klein, .such .liste small, .such .x, #laden { color: var(--text-muted); }
+  .such .liste .del { color: #ff8a7a; }
 </style>
 </head>
 <body>
@@ -460,9 +503,9 @@
     $('verlaufListe').innerHTML = '<p class="klein">Lade …</p>';
     server('getLetzteBuchungen', 20).then(function (z) {
       if (!z.length) { $('verlaufListe').innerHTML = '<p class="klein">Noch keine Buchungen.</p>'; return; }
-      var farbe = { Einlagern: 'var(--gruen)', Auslagern: 'var(--rot)', Anfangsbestand: 'var(--lila)' };
+      var farbe = { Einlagern: '#4cc479', Auslagern: '#ff8a7a', Anfangsbestand: '#b9a2ee' };
       $('verlaufListe').innerHTML = '<table>' + z.map(function (r) {
-        return '<tr><td><b style="color:' + (farbe[r.aktion] || '#000') + '">' + esc(r.aktion) + '</b> ' + esc(r.menge) + ' ' + esc(einh(r.menge, r.einheit)) + (r.kg ? ' ' + esc(kgText(r.kg)) : '') + ' ' + esc(r.name) +
+        return '<tr><td><b style="color:' + (farbe[r.aktion] || '#fff') + '">' + esc(r.aktion) + '</b> ' + esc(r.menge) + ' ' + esc(einh(r.menge, r.einheit)) + (r.kg ? ' ' + esc(kgText(r.kg)) : '') + ' ' + esc(r.name) +
           (r.verw ? ' <span class="klein">für ' + esc(r.verw) + '</span>' : '') +
           '<br><span class="klein">' + esc(r.platz) + ' · ' + esc(r.wer) + ' · ' + esc(r.zeit) + '</span></td></tr>';
       }).join('') + '</table>';
