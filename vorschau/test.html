@@ -126,7 +126,7 @@
   .hinweis { font-size: 14px; color: var(--text-muted); margin-top: 5px; }
   .hinweis.warn { color: #ffb4a8; font-weight: 600; }
   .pflicht { color: #ffb4a8; }
-  input.fehlt { border-color: #b85d4d; }
+  input.fehlt { border: 2px solid #e0533f; box-shadow: 0 0 0 2px rgba(224,83,63,.25); }
   .zweit { display: block; width: 100%; margin-top: 12px; padding: 14px; border-radius: 10px; border: 1px dashed #c49b2d; background: transparent; color: #f0c24b; font-size: 16px; font-weight: 600; }
   .demoBanner { background: repeating-linear-gradient(-45deg, #c49b2d 0 12px, #181d20 12px 24px); color: #fff; font-weight: 800; text-align: center; padding: 10px; border-radius: 10px; margin-bottom: 12px; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
   .demoBanner button { margin-left: 8px; background: #181d20; color: #fff; border: 1px solid #c49b2d; border-radius: 6px; padding: 4px 10px; font-weight: 700; }
@@ -214,7 +214,7 @@
         </div>
         <label for="verwendung">Wofür? <span class="klein">(beim Auslagern Pflicht, z. B. Maschine 25)</span></label>
         <div class="such" id="suchVerw"><input id="verwendung" maxlength="80" autocomplete="off" placeholder="Eintippen oder Vorschlag wählen"><div class="liste"></div></div>
-        <div class="hinweis versteckt" id="hinVerw">Zum Auslagern bitte eintragen, wofür</div>
+        <div class="hinweis warn versteckt" id="hinVerw">Zum Auslagern bitte eintragen, wofür</div>
         <div class="info versteckt" id="aktBestand"></div>
       </div>
 
@@ -609,7 +609,9 @@
     zeigen($('hinKg'), !!S.anbruch && !!$('kg').value.trim() && !kgOk());
     $('hinKg').textContent = 'Kilo müssen mehr als 0 und unter ' + kgText(sackKg()) + ' sein';
     var verwFehlt = !verwText();
-    zeigen($('hinVerw'), bereit && verwFehlt && !!(S.user && S.user.darfAuslagern));
+    var verwPflicht = bereit && verwFehlt && !!(S.user && S.user.darfAuslagern);
+    zeigen($('hinVerw'), verwPflicht);
+    $('verwendung').classList.toggle('fehlt', verwPflicht);
 
     $('btnEin').disabled = S.busy || !bereit || !mOk || !anbruchOk;
     $('btnAus').disabled = S.busy || !bereit || !mOk || !anbruchOk || m > vorh || verwFehlt;
@@ -625,13 +627,23 @@
         $('kgLabel').textContent = e.anbruch.length
           ? 'Kilo im Anbruchsack (zum Auslagern unten antippen)'
           : 'Kilo im Anbruchsack';
-        e.anbruch.forEach(function (k) {
+        // Gleich schwere Säcke als ein Knopf mit Anzahl, z. B. "20 kg (2 Stück)"; ausgelagert wird die Menge oben
+        var gruppen = {};
+        e.anbruch.forEach(function (k) { gruppen[k] = (gruppen[k] || 0) + 1; });
+        Object.keys(gruppen).sort(function (x, y) { return y - x; }).forEach(function (k) {
           var b = document.createElement('button');
-          b.type = 'button'; b.textContent = kgText(k);
+          b.type = 'button';
+          b.textContent = kgText(k) + (gruppen[k] > 1 ? ' (' + gruppen[k] + ' Stück)' : '');
           if (Math.abs(k - zahl($('kg').value)) < 0.01) b.classList.add('aktiv');
-          b.addEventListener('click', function () { $('kg').value = String(k).replace('.', ','); aktualisieren(); });
+          b.addEventListener('click', function () { $('kg').value = String(k).replace('.', ','); $('menge').value = 1; aktualisieren(); });
           chips.appendChild(b);
         });
+        if (e.anbruch.length) {
+          var tipp = document.createElement('div');
+          tipp.className = 'hinweis';
+          tipp.textContent = 'Sack antippen, dann oben bei Menge einstellen, wie viele davon (Standard 1).';
+          chips.appendChild(tipp);
+        }
       }
     } else {
       zeigen(info, false);
