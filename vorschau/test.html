@@ -120,6 +120,7 @@
   .klein, .such .liste small, .such .x, #laden { color: var(--text-muted); }
   .such .liste .del { color: #ff8a7a; }
   /* Erweiterungen Dez 2026 */
+  .such input { padding-right: 40px; text-overflow: ellipsis; }
   .such .liste { position: static; margin-top: 4px; max-height: 240px; overscroll-behavior: contain; }
   .alsWer { font-size: 19px; padding: 10px 12px; margin-bottom: 4px; border-radius: 8px; background: #1d4f7c; color: #fff; text-align: center; }
   .hinweis { font-size: 14px; color: var(--text-muted); margin-top: 5px; }
@@ -600,7 +601,7 @@
     var vorh = verfuegbar();
     var hin = '';
     if (!ganz || m <= 0) hin = 'Menge muss größer als 0 sein';
-    else if (bereit && S.user && S.user.darfAuslagern && m > vorh && (!S.anbruch || kgOk())) hin = 'Auslagern: nur ' + vorh + ' vorhanden';
+    else if (bereit && S.user && S.user.darfAuslagern && m > vorh && (!S.anbruch || kgOk())) hin = 'Nur ' + vorh + ' vorhanden (Auslagern nicht möglich)';
     $('hinMenge').textContent = hin;
     zeigen($('hinMenge'), !!hin);
 
