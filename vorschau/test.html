@@ -326,7 +326,7 @@
   }
 
   // ---------- Zustand ----------
-  var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, verwServer: [], bfilter: 'alle', versuch: '', neuVersuch: false };
+  var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, verwServer: [], bfilter: 'alle', versuch: '', neuVersuch: false, artikelZuerst: false };
   var SPEICHER = 'lagerMeffle.test';
 
   function einh(n, e) {
@@ -463,7 +463,7 @@
     function render() {
       var q = inp.value.trim().toLowerCase();
       var items = quelle().filter(function (it) { return anzeigen(it).text.toLowerCase().indexOf(q) >= 0; });
-      liste.innerHTML = items.length ? '' : '<div class="klein">Keine Treffer</div>';
+      liste.innerHTML = items.length ? '' : '<div class="klein">' + esc(api.leerText ? api.leerText(q) : 'Keine Treffer') + '</div>';
       items.slice(0, 60).forEach(function (it) {
         var a = anzeigen(it), d = document.createElement('div');
         d.innerHTML = '<b>' + esc(a.titel) + '</b> <small>' + esc(a.sub) + '</small>';
@@ -530,10 +530,29 @@
     }).join(', ');
   }
 
+  /** Hat der Artikel auf dem Platz Bestand (volle Einheiten oder Anbruchsäcke)? */
+  function liegtAuf(code, a) {
+    var e = eintragVon(code, a.nr);
+    return e.menge > 0 || e.anbruch.length > 0;
+  }
+
+  /** Artikel zuerst gewählt: nur die Plätze, auf denen er liegt. Sonst alle Plätze wie bisher. */
+  function platzFilterAktiv() { return !!(S.artikelZuerst && S.artikel); }
+  function passendePlaetze() {
+    if (!platzFilterAktiv()) return S.stamm.plaetze;
+    return S.stamm.plaetze.filter(function (p) { return liegtAuf(p.code, S.artikel); });
+  }
+
   function bauFormular() {
     feldPlatz = suchfeld('suchPlatz',
-      function () { return S.stamm.plaetze; },
+      passendePlaetze,
       function (p) {
+        if (platzFilterAktiv()) {
+          // z. B. "D1 – PP schwarz 9005 (12 Säcke)"
+          var bt = bestandText(eintragVon(p.code, S.artikel.nr), S.artikel.einheit);
+          var sub = S.artikel.name + ' (' + bt + ')';
+          return { titel: p.code, sub: sub, text: p.code + ' – ' + sub + ' ' + p.name };
+        }
         var bel = belegtText(p.code);
         var sub = p.name + (bel === 'frei' ? ' – frei' : ' (' + bel + ')');
         return { titel: p.code, sub: sub, text: p.code + ' ' + p.name + ' ' + bel };
@@ -547,7 +566,27 @@
     feldArtikel = suchfeld('suchArtikel',
       function () { return S.stamm.artikel.filter(artikelPasst); },
       function (a) { return { titel: a.name, sub: '', text: a.name }; },
-      function (a) { S.artikel = a; $('menge').value = 1; aktualisieren(); });
+      function (a) {
+        var vorher = S.artikel;
+        S.artikel = a;
+        if (!a) {
+          // Artikel geleert/gewechselt: Filter zurücksetzen, über den Filter gewählten Platz entfernen
+          if (S.artikelZuerst) { S.artikelZuerst = false; if (S.platz) feldPlatz.setzen(null); }
+        } else if (!S.platz) {
+          // Artikel zuerst gewählt: Platzliste filtern, bei genau einem Platz gleich vorauswählen
+          S.artikelZuerst = true;
+          var pl = passendePlaetze();
+          if (pl.length === 1) feldPlatz.setzen(pl[0]);
+        } else if (S.artikelZuerst && !liegtAuf(S.platz.code, a)) {
+          feldPlatz.setzen(null);
+        }
+        $('menge').value = 1;
+        aktualisieren();
+      });
+    feldPlatz.leerText = function (q) {
+      return platzFilterAktiv() && !passendePlaetze().length
+        ? 'Artikel noch nirgends eingelagert – bitte zuerst Lagerplatz wählen' : 'Keine Treffer';
+    };
   }
 
   function eintragVon(platz, nr) {
@@ -602,6 +641,8 @@
     // oder jemand auf einen grauen Knopf getippt hat
     zeigen($('hinPlatz'), !S.platz);
     zeigen($('hinArtikel'), !S.artikel);
+    var nirgends = platzFilterAktiv() && !passendePlaetze().length;
+    $('hinPlatz').textContent = nirgends ? 'Artikel noch nirgends eingelagert – bitte zuerst Lagerplatz wählen' : 'Bitte aus der Liste wählen';
     $('hinPlatz').classList.toggle('warn', !S.platz && (!!(feldPlatz && feldPlatz.offen) || !!S.versuch));
     $('hinArtikel').classList.toggle('warn', !S.artikel && (!!(feldArtikel && feldArtikel.offen) || !!S.versuch));
 
