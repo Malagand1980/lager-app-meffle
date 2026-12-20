@@ -128,6 +128,9 @@
   /* Tipp auf grauen Knopf geht an den Bereich dahinter, damit die App zeigen kann, was fehlt */
   #tab-buchen .gross:disabled, #btnNeu:disabled { pointer-events: none; }
   .pflicht { color: #ffb4a8; }
+  .maske { display: flex; align-items: center; gap: 10px; }
+  .maske span { font-size: 18px; font-weight: 700; color: var(--text-white); }
+  .maske input { flex: 1; font-size: 20px; font-weight: 700; }
   input.fehlt { border: 2px solid #e0533f; box-shadow: 0 0 0 2px rgba(224,83,63,.25); }
   .zweit { display: block; width: 100%; margin-top: 12px; padding: 14px; border-radius: 10px; border: 1px dashed #c49b2d; background: transparent; color: #f0c24b; font-size: 16px; font-weight: 600; }
   .demoBanner { background: repeating-linear-gradient(-45deg, #c49b2d 0 12px, #181d20 12px 24px); color: #fff; font-weight: 800; text-align: center; padding: 10px; border-radius: 10px; margin-bottom: 12px; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
@@ -215,9 +218,9 @@
             <div id="kgChips" class="chips"></div>
           </div>
         </div>
-        <label for="verwendung">Wofür? <span class="klein">(beim Auslagern Pflicht, z. B. Maschine 25)</span></label>
-        <div class="such" id="suchVerw"><input id="verwendung" maxlength="80" autocomplete="off" placeholder="Eintippen oder Vorschlag wählen"><div class="liste"></div></div>
-        <div class="hinweis warn versteckt" id="hinVerw">Zum Auslagern bitte eintragen, wofür</div>
+        <label for="verwendung">Wofür? <span class="klein">(beim Auslagern Pflicht)</span></label>
+        <div class="maske" id="verwMaske"><span>Maschine</span><input id="verwendung" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="z. B. 13"></div>
+        <div class="hinweis warn versteckt" id="hinVerw">Bitte Maschinenzahl eingeben</div>
         <div class="info versteckt" id="aktBestand"></div>
       </div>
 
@@ -326,7 +329,7 @@
   }
 
   // ---------- Zustand ----------
-  var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, verwServer: [], bfilter: 'alle', versuch: '', neuVersuch: false, artikelZuerst: false };
+  var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', neuVersuch: false, artikelZuerst: false };
   var SPEICHER = 'lagerMeffle.test';
 
   function einh(n, e) {
@@ -629,7 +632,9 @@
     return kg > 0 && kg < sackKg();
   }
 
-  function verwText() { return $('verwendung').value.trim(); }
+  /** "Wofür?" = immer "Maschine <Zahl>", Zahl ab 1 ohne Obergrenze; sonst leer. */
+  function verwZahl() { var v = $('verwendung').value; return v === '' ? NaN : parseInt(v, 10); }
+  function verwText() { var n = verwZahl(); return n >= 1 ? 'Maschine ' + n : ''; }
 
   function aktualisieren() {
     var bereit = !!(S.platz && S.artikel);
@@ -675,8 +680,9 @@
     zeigen($('hinKg'), !!S.anbruch && !!$('kg').value.trim() && !kgOk());
     $('hinKg').textContent = 'Kilo müssen mehr als 0 und unter ' + kgText(sackKg()) + ' sein';
     var verwFehlt = !verwText();
-    // "Wofür" nur rot, wenn jemand Auslagern wollte, nie beim Einlagern
-    var verwPflicht = bereit && verwFehlt && S.versuch === 'Auslagern' && !!(S.user && S.user.darfAuslagern);
+    var verwNull = $('verwendung').value !== '' && verwFehlt;   // z. B. "0"
+    // "Wofür" rot bei 0 sofort, bei leerem Feld nur, wenn jemand Auslagern wollte (nie beim Einlagern)
+    var verwPflicht = (verwNull || (bereit && verwFehlt && S.versuch === 'Auslagern')) && !!(S.user && S.user.darfAuslagern);
     zeigen($('hinVerw'), verwPflicht);
     $('verwendung').classList.toggle('fehlt', verwPflicht);
 
@@ -717,64 +723,21 @@
     }
   }
 
-  // ---------- "Wofür?": Vorschläge aus früheren Einträgen (alle Handys + dieses Handy) ----------
-  function verwLokal() {
-    try { return JSON.parse(localStorage.getItem(SPEICHER + '.verw')) || []; } catch (e) { return []; }
-  }
-  function verwSpeichern(l) { localStorage.setItem(SPEICHER + '.verw', JSON.stringify(l.slice(0, 30))); }
-  function verwListe() {
-    var seen = {}, out = [];
-    verwLokal().concat(S.verwServer).forEach(function (t) {
-      var k = String(t).trim().toLowerCase();
-      if (k && !seen[k]) { seen[k] = 1; out.push(String(t).trim()); }
-    });
-    return out;
-  }
-  /** Gleiche Schreibweise erzwingen: "maschine 25" wird zu "Maschine 25", wenn es das schon gibt. */
-  function verwNormal(t) {
-    t = String(t || '').trim().replace(/\s+/g, ' ');
-    var k = t.toLowerCase();
-    var treffer = verwListe().filter(function (x) { return x.toLowerCase().replace(/\s+/g, ' ') === k; })[0];
-    return treffer || t;
-  }
-  function verwMerken(t) {
-    t = String(t || '').trim();
-    if (!t) return;
-    verwSpeichern([t].concat(verwLokal().filter(function (x) { return x.toLowerCase() !== t.toLowerCase(); })));
-  }
+  // ---------- "Wofür?": nur Maschinenzahl ----------
   function bauVerwendung() {
-    var inp = $('verwendung'), liste = $('suchVerw').querySelector('.liste');
-    function render() {
-      var q = inp.value.trim().toLowerCase();
-      var lokal = verwLokal().map(function (x) { return x.toLowerCase(); });
-      var items = verwListe().filter(function (x) { return x.toLowerCase().indexOf(q) >= 0 && x.toLowerCase() !== q; }).slice(0, 12);
-      liste.innerHTML = '';
-      if (!items.length) { liste.style.display = 'none'; return; }
-      items.forEach(function (t) {
-        var d = document.createElement('div'); d.className = 'eintrag';
-        var s = document.createElement('span'); s.textContent = t;
-        s.addEventListener('mousedown', function (e) { e.preventDefault(); });
-        s.addEventListener('click', function () { inp.value = t; liste.style.display = 'none'; inp.blur(); aktualisieren(); });
-        d.appendChild(s);
-        if (lokal.indexOf(t.toLowerCase()) >= 0 && S.verwServer.map(function (x) { return x.toLowerCase(); }).indexOf(t.toLowerCase()) < 0) {
-          var x = document.createElement('button'); x.type = 'button'; x.className = 'del'; x.textContent = '×'; x.setAttribute('aria-label', 'Eintrag löschen');
-          x.addEventListener('mousedown', function (e) { e.preventDefault(); });
-          x.addEventListener('click', function () { verwSpeichern(verwLokal().filter(function (y) { return y !== t; })); render(); });
-          d.appendChild(x);
-        }
-        liste.appendChild(d);
-      });
-      liste.style.display = 'block';
-    }
-    inp.addEventListener('focus', render);
-    inp.addEventListener('input', function () { render(); aktualisieren(); });
-    inp.addEventListener('blur', function () {
-      setTimeout(function () { liste.style.display = 'none'; if (inp.value.trim()) inp.value = verwNormal(inp.value); aktualisieren(); }, 150);
+    var inp = $('verwendung');
+    try { localStorage.removeItem(SPEICHER + '.verw'); } catch (e) {}   // alte Vorschläge weg
+    inp.addEventListener('input', function () {
+      // Nur Ziffern zulassen, alles andere sofort wieder entfernen
+      var nur = inp.value.replace(/\D/g, '');
+      if (nur !== inp.value) inp.value = nur;
+      aktualisieren();
+    });
+    inp.addEventListener('keydown', function (e) {
+      if (e.key && e.key.length === 1 && !/[0-9]/.test(e.key) && !e.ctrlKey && !e.metaKey) e.preventDefault();
     });
   }
-  function ladeVerwendungen() {
-    return server('getVerwendungen').then(function (l) { S.verwServer = l || []; }).catch(function () {});
-  }
+  function ladeVerwendungen() { return Promise.resolve(); }
 
   // ---------- Buchen ----------
   function buchen(aktion) {
@@ -786,9 +749,8 @@
       meldung(aktion === 'Auslagern' ? 'Bitte den Anbruchsack antippen, den du nimmst.' : 'Bitte die Kilo des Anbruchsacks eingeben.', false);
       return;
     }
-    var verw = verwNormal($('verwendung').value);
-    if (aktion === 'Auslagern' && !verw) { meldung('Bitte beim Auslagern eintragen, wofür.', false); return; }
-    $('verwendung').value = verw;
+    var verw = verwText();
+    if (aktion === 'Auslagern' && !verw) { meldung('Bitte Maschinenzahl eingeben.', false); return; }
 
     var vorh = verfuegbar();
     var einheit = S.anbruch ? 'Anbruchsack' : S.artikel.einheit;
@@ -824,7 +786,6 @@
       platz: S.platz.code, nr: S.artikel.nr, menge: menge, verwendung: verw,
       anbruch: !!S.anbruch, kg: $('kg').value
     }).then(function (r) {
-      if (!S.demo) verwMerken(verw);
       $('verwendung').value = '';
       S.versuch = '';
       meldung('✓ ' + r.text + (r.rest ? '. ' + r.rest : ''), true);
@@ -832,7 +793,6 @@
       $('menge').value = 1;
       feldPlatz.setzen(null);
       feldArtikel.setzen(null);
-      ladeVerwendungen();
       return ladeBestand();
     }).catch(function (e) {
       meldung(e.message, false);
