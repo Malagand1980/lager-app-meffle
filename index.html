@@ -119,6 +119,36 @@
   .such .liste div:active, .such .liste div.hl { background: #2b3a40; }
   .klein, .such .liste small, .such .x, #laden { color: var(--text-muted); }
   .such .liste .del { color: #ff8a7a; }
+  /* Erweiterungen Dez 2026 */
+  .such input { padding-right: 40px; text-overflow: ellipsis; }
+  .such .liste { position: static; margin-top: 4px; max-height: 240px; overscroll-behavior: contain; }
+  .alsWer { font-size: 19px; padding: 10px 12px; margin-bottom: 4px; border-radius: 8px; background: #1d4f7c; color: #fff; text-align: center; }
+  .hinweis { font-size: 14px; color: var(--text-muted); margin-top: 5px; }
+  .hinweis.warn { color: #ffb4a8; font-weight: 600; }
+  .pflicht { color: #ffb4a8; }
+  input.fehlt { border-color: #b85d4d; }
+  .zweit { display: block; width: 100%; margin-top: 12px; padding: 14px; border-radius: 10px; border: 1px dashed #c49b2d; background: transparent; color: #f0c24b; font-size: 16px; font-weight: 600; }
+  .demoBanner { background: repeating-linear-gradient(-45deg, #c49b2d 0 12px, #181d20 12px 24px); color: #fff; font-weight: 800; text-align: center; padding: 10px; border-radius: 10px; margin-bottom: 12px; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+  .demoBanner button { margin-left: 8px; background: #181d20; color: #fff; border: 1px solid #c49b2d; border-radius: 6px; padding: 4px 10px; font-weight: 700; }
+  tr.tippbar { cursor: pointer; }
+  tr.tippbar:active td { background: #2b3a40; }
+  tr.storniert td { opacity: .6; }
+  tr.storniert td b { text-decoration: line-through; }
+  .stornoTag { display: inline-block; margin-top: 3px; font-size: 13px; font-weight: 700; color: #f0c24b; }
+  .stornoBtn { background: transparent; color: #ffb4a8; border: 1px solid #b85d4d; border-radius: 6px; padding: 6px 8px; font-size: 13px; font-weight: 600; }
+  .stornoBtn:disabled { opacity: .4; }
+  #dialog { position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  #dialog.versteckt { display: none !important; }
+  .dlgBox { background: #22292d; border: 1px solid #3c464c; border-radius: 14px; padding: 18px; max-width: 480px; width: 100%; box-shadow: 0 12px 32px rgba(0,0,0,.6); }
+  .dlgBox h3 { margin: 0 0 10px; font-size: 20px; }
+  .dlgBox p { font-size: 18px; line-height: 1.4; margin: 0 0 12px; }
+  .warnbox { background: rgba(196,155,45,.15); border: 1px solid #c49b2d; color: #f6dc8f; border-radius: 8px; padding: 10px 12px; font-size: 15px; margin-bottom: 12px; }
+  .dlgKnoepfe { display: flex; gap: 10px; }
+  .dlgKnoepfe button { flex: 1; padding: 16px; font-size: 18px; font-weight: 700; border-radius: 10px; border: 1px solid #555e63; background: #32393d; color: #fff; }
+  .dlgKnoepfe .dlgOk { background: #1d4f7c; border-color: #1d4f7c; }
+  .dlgKnoepfe .dlgOk.ein { background: var(--btn-green); border-color: var(--btn-green); }
+  .dlgKnoepfe .dlgOk.aus { background: var(--btn-red); border-color: var(--btn-red); }
+  .dlgKnoepfe .dlgOk.anf { background: var(--btn-purple); border-color: var(--btn-purple); }
 </style>
 </head>
 <body>
@@ -139,11 +169,13 @@
     <label for="loginPin">PIN</label>
     <input id="loginPin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN">
     <button class="gross primär" id="btnLogin">Anmelden</button>
+    <button class="zweit" id="btnDemo" type="button">Demo ausprobieren (wird nicht gespeichert)</button>
     <p class="klein">Die Anmeldung bleibt auf diesem Handy gespeichert. Jede Buchung wird mit deinem Namen gespeichert.</p>
   </section>
 
   <!-- Hauptbereich -->
   <section id="seiteApp" class="versteckt">
+    <div id="demoBanner" class="demoBanner versteckt">DEMO – wird nicht gespeichert <button type="button" id="demoEnde">Demo beenden</button></div>
     <div class="tabs">
       <button data-tab="buchen" class="aktiv">Buchen</button>
       <button data-tab="bestand">Bestand</button>
@@ -153,11 +185,14 @@
 
     <div id="tab-buchen">
       <div class="karte">
+        <div class="alsWer">Du buchst als <b id="alsName"></b></div>
         <label>Lagerplatz</label>
         <div class="such" id="suchPlatz"><input placeholder="Lagerplatz suchen, z. B. A1" autocomplete="off"><button class="x" type="button">×</button><div class="liste"></div></div>
+        <div class="hinweis" id="hinPlatz">Bitte aus der Liste wählen</div>
 
         <label>Artikel</label>
         <div class="such" id="suchArtikel"><input placeholder="Bezeichnung oder Materialnummer" autocomplete="off"><button class="x" type="button">×</button><div class="liste"></div></div>
+        <div class="hinweis" id="hinArtikel">Bitte aus der Liste wählen</div>
 
         <label for="menge">Menge</label>
         <div class="menge">
@@ -166,16 +201,20 @@
           <button type="button" id="plus">+</button>
           <span class="einheit" id="einheit">Palette</span>
         </div>
+        <div class="hinweis warn versteckt" id="hinMenge"></div>
         <div id="anbruchBox" class="versteckt">
           <div class="wahl"><button type="button" id="artVoll" class="aktiv">Voller Sack (25 kg)</button><button type="button" id="artAnbruch">Anbruchsack</button></div>
           <div id="kgBox" class="versteckt">
             <label for="kg" id="kgLabel">Kilo im Anbruchsack</label>
-            <input id="kg" inputmode="decimal" autocomplete="off" placeholder="z. B. 12">
+            <input id="kg" inputmode="decimal" autocomplete="off" placeholder="z. B. 12,5">
+            <div id="kgPlus" class="chips"><button type="button" data-kg="5">+5</button><button type="button" data-kg="10">+10</button><button type="button" data-kg="25">+25</button><button type="button" data-kg="0">Leeren</button></div>
+            <div class="hinweis warn versteckt" id="hinKg"></div>
             <div id="kgChips" class="chips"></div>
           </div>
         </div>
-        <label for="verwendung">Wofür? <span class="klein">(optional, z. B. Maschine 25)</span></label>
-        <div class="such" id="suchVerw"><input id="verwendung" maxlength="80" autocomplete="off" placeholder="Frei eintragen"><div class="liste"></div></div>
+        <label for="verwendung">Wofür? <span class="klein">(beim Auslagern Pflicht, z. B. Maschine 25)</span></label>
+        <div class="such" id="suchVerw"><input id="verwendung" maxlength="80" autocomplete="off" placeholder="Eintippen oder Vorschlag wählen"><div class="liste"></div></div>
+        <div class="hinweis versteckt" id="hinVerw">Zum Auslagern bitte eintragen, wofür</div>
         <div class="info versteckt" id="aktBestand"></div>
       </div>
 
@@ -186,7 +225,8 @@
 
     <div id="tab-bestand" class="versteckt">
       <div class="karte">
-        <input id="bestandSuche" placeholder="Suchen: Lagerplatz, Artikel, Nummer" autocomplete="off">
+        <div class="such"><input id="bestandSuche" placeholder="Suchen: Lagerplatz, Artikel, Nummer" autocomplete="off"><button class="x" type="button" id="bestandX">×</button></div>
+        <div class="wahl" id="bestandFilter"><button type="button" data-f="alle" class="aktiv">Alle</button><button type="button" data-f="belegt">Nur belegt</button><button type="button" data-f="frei">Nur frei</button></div>
         <div id="bestandListe" style="margin-top:10px"></div>
       </div>
     </div>
@@ -202,21 +242,35 @@
       <div class="karte">
         <label for="neuTyp">Was möchtest du anlegen?</label>
         <select id="neuTyp"><option value="Artikel">Artikel / Material</option><option value="Lagerplatz">Lagerplatz</option></select>
-        <label for="neuCode" id="neuCodeLabel">Artikel (Bezeichnung / Materialnummer)</label>
+        <label for="neuCode" id="neuCodeLabel">Artikel (Bezeichnung / Materialnummer) <span class="pflicht">*</span></label>
         <input id="neuCode" autocomplete="off" placeholder="z. B. Terluran GP35 rot">
         <div id="neuBezBox" class="versteckt">
-          <label for="neuBez">Bezeichnung</label>
+          <label for="neuBez">Bezeichnung <span class="pflicht">*</span></label>
           <input id="neuBez" autocomplete="off" placeholder="z. B. Außen 4">
         </div>
         <label for="neuLager">Gebinde</label>
         <select id="neuLager"><option value="Lager">Palettenware</option><option value="Farbenlager">Einzelsäcke</option></select>
-        <button class="gross primär" id="btnNeu">Anlegen</button>
+        <div id="neuSackBox" class="versteckt">
+          <label for="neuSack">Sackgewicht in kg <span class="pflicht">*</span></label>
+          <input id="neuSack" inputmode="decimal" autocomplete="off" value="25" placeholder="z. B. 25">
+        </div>
+        <div class="hinweis warn versteckt" id="neuHinweis"></div>
+        <p class="klein"><span class="pflicht">*</span> Pflichtfeld</p>
+        <button class="gross primär" id="btnNeu" disabled>Anlegen</button>
         <p class="klein">Neue Einträge stehen sofort in den Auswahllisten. Ändern oder deaktivieren geht in der Tabelle (Spalte „Aktiv“ auf „nein“).</p>
       </div>
     </div>
   </section>
 </main>
 <div id="toast"></div>
+<div id="dialog" class="versteckt" role="dialog" aria-modal="true">
+  <div class="dlgBox">
+    <h3 id="dlgTitel"></h3>
+    <p id="dlgText"></p>
+    <div id="dlgWarn" class="warnbox versteckt"></div>
+    <div class="dlgKnoepfe"><button type="button" id="dlgAb">Abbrechen</button><button type="button" id="dlgOk" class="dlgOk">Bestätigen</button></div>
+  </div>
+</div>
 
 <script>
 (function () {
@@ -230,6 +284,13 @@
 
   function server(fn) {
     var args = Array.prototype.slice.call(arguments, 1);
+    if (S && S.demo) {
+      return new Promise(function (resolve, reject) {
+        setTimeout(function () {
+          try { resolve(DEMO[fn].apply(null, args)); } catch (e) { reject(e); }
+        }, 120);
+      });
+    }
     if (window.google && google.script && google.script.run) {
       return new Promise(function (resolve, reject) {
         var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(function (e) {
@@ -262,14 +323,15 @@
   }
 
   // ---------- Zustand ----------
-  var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [] };
+  var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, verwServer: [], bfilter: 'alle' };
   var SPEICHER = 'lagerMeffle.v1';
 
   function einh(n, e) {
-    if (Number(n) === 1) return e;
+    if (Math.abs(Number(n)) === 1) return e;
     return e === 'Palette' ? 'Paletten' : e === 'Anbruchsack' ? 'Anbruchsäcke' : e;
   }
   function kgText(k) { return String(k).replace('.', ',') + ' kg'; }
+  function zahl(v) { return Number(String(v == null ? '' : v).trim().replace(',', '.')); }
   function $(id) { return document.getElementById(id); }
   function zeigen(el, ja) { el.classList.toggle('versteckt', !ja); }
   function esc(s) {
@@ -296,8 +358,100 @@
     t.className = ok ? 'ok' : 'fehler';
     t.style.display = 'block';
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.style.display = 'none'; }, ok ? 2500 : 5000);
+    toastTimer = setTimeout(function () { t.style.display = 'none'; }, ok ? 3000 : 5000);
   }
+
+  // ---------- Bestätigungs-Dialog ----------
+  var dlgFertig = null;
+  function dialog(titel, text, warnung, okText, okKlasse) {
+    $('dlgTitel').textContent = titel;
+    $('dlgText').textContent = text;
+    $('dlgWarn').textContent = warnung || '';
+    zeigen($('dlgWarn'), !!warnung);
+    $('dlgOk').textContent = okText || 'Bestätigen';
+    $('dlgOk').className = 'dlgOk ' + (okKlasse || '');
+    zeigen($('dialog'), true);
+    return new Promise(function (resolve) { dlgFertig = resolve; });
+  }
+  function dialogZu(ja) {
+    zeigen($('dialog'), false);
+    if (dlgFertig) { var f = dlgFertig; dlgFertig = null; f(ja); }
+  }
+
+  // ---------- Demo-Modus: Beispieldaten nur im Speicher dieses Handys ----------
+  var DEMO = (function () {
+    var plaetze = [
+      { code: 'A1', name: 'Moser Außen', lager: 'Lager' }, { code: 'A2', name: 'Moser Außen', lager: 'Lager' },
+      { code: 'A3', name: 'Moser Außen', lager: 'Lager' }, { code: 'B1', name: 'Moser innen', lager: 'Lager' },
+      { code: 'D1', name: 'Regale bei Silos', lager: 'Farbenlager' }, { code: 'D2', name: 'Regale bei Silos', lager: 'Farbenlager' }
+    ];
+    var artikel = [
+      { nr: 'Adstif', name: 'Adstif', lager: 'Lager', einheit: 'Palette', sackKg: 0 },
+      { nr: 'Terluran schwarz', name: 'Terluran schwarz', lager: 'Lager', einheit: 'Palette', sackKg: 0 },
+      { nr: 'Tatren', name: 'Tatren', lager: 'Lager', einheit: 'Palette', sackKg: 0 },
+      { nr: 'PP schwarz 9005', name: 'PP schwarz 9005', lager: 'Farbenlager', einheit: 'Sack', sackKg: 25 }
+    ];
+    var b = [];
+    function jetzt() { var d = new Date(); return d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE').slice(0, 8); }
+    function neu(wer, aktion, platz, nr, menge, einheit, verw, kg) {
+      var p = plaetze.filter(function (x) { return x.code === platz; })[0];
+      b.push({ zeile: b.length + 2, zeit: jetzt(), wer: wer, aktion: aktion, lager: p.lager, platz: platz, nr: nr, name: nr,
+        menge: menge, einheit: einheit, verw: verw || '', kg: kg || '', stornoVon: '', stornoAm: '', stornoZu: '' });
+      return b[b.length - 1];
+    }
+    neu('Stanley', 'Anfangsbestand', 'A1', 'Adstif', 30, 'Palette');
+    neu('Stanley', 'Auslagern', 'A1', 'Adstif', 2, 'Palette', 'Maschine 25');
+    neu('Ufuk', 'Einlagern', 'A2', 'Terluran schwarz', 4, 'Palette');
+    neu('Ufuk', 'Einlagern', 'D1', 'PP schwarz 9005', 6, 'Sack');
+    neu('Ufuk', 'Einlagern', 'D1', 'PP schwarz 9005', 1, 'Anbruchsack', '', 12.5);
+    function key(r) { return r.platz + '|' + r.nr + '|' + (r.einheit === 'Anbruchsack' ? 'anbruch|' + r.kg : 'voll|'); }
+    function map() {
+      var m = {};
+      b.forEach(function (r) { m[key(r)] = (m[key(r)] || 0) + (r.aktion === 'Auslagern' ? -r.menge : r.menge); });
+      return m;
+    }
+    function art(nr) { return artikel.filter(function (a) { return a.nr === nr; })[0]; }
+    return {
+      getStammdaten: function () { return { plaetze: plaetze.slice(), artikel: artikel.slice(), mitarbeiter: ['Demo'] }; },
+      login: function () { return { name: 'Demo', darfAnfangsbestand: true, darfStammdaten: true, darfEinlagern: true, darfAuslagern: true, admin: true }; },
+      getVerwendungen: function () { return ['Maschine 25', 'Maschine 12', 'Mischerei']; },
+      getBestand: function () {
+        var m = map(), l = {};
+        Object.keys(m).forEach(function (k) {
+          if (m[k] <= 0) return;
+          var t = k.split('|'), id = t[0] + '|' + t[1], a = art(t[1]);
+          var e = l[id] || (l[id] = { platz: t[0], nr: t[1], name: t[1], lager: a.lager, einheit: a.einheit, menge: 0, anbruch: [] });
+          if (t[2] === 'anbruch') { for (var i = 0; i < m[k]; i++) e.anbruch.push(Number(t[3])); } else e.menge += m[k];
+        });
+        return Object.keys(l).map(function (k) { return l[k]; });
+      },
+      getLetzteBuchungen: function (n) { return b.slice(-n).reverse().map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; c.kg = r.kg === '' ? '' : String(r.kg).replace('.', ','); return c; }); },
+      buchen: function (d) {
+        var a = art(d.nr), an = !!d.anbruch, kg = an ? zahl(d.kg) : '';
+        if (d.aktion === 'Auslagern' && !String(d.verwendung || '').trim()) throw new Error('Bitte beim Auslagern eintragen, wofür.');
+        var r0 = { platz: d.platz, nr: d.nr, einheit: an ? 'Anbruchsack' : a.einheit, kg: kg };
+        var vorher = map()[key(r0)] || 0, menge = Number(d.menge);
+        if (d.aktion === 'Auslagern' && menge > vorher) throw new Error('Nur ' + vorher + ' vorhanden.');
+        var bm = d.aktion === 'Anfangsbestand' ? menge - vorher : menge;
+        neu('Demo', d.aktion, d.platz, d.nr, bm, r0.einheit, d.verwendung, kg);
+        return { ok: true, text: (d.aktion === 'Anfangsbestand' ? 'Bestand gesetzt auf ' + menge : d.aktion + ': ' + menge + ' ' + einh(menge, r0.einheit) + ' ' + a.name + ' auf ' + d.platz) + ' (Demo, nicht gespeichert)', rest: '' };
+      },
+      stornieren: function (d) {
+        var r = b.filter(function (x) { return x.zeile === Number(d.zeile); })[0];
+        if (!r || r.aktion === 'Storno' || r.stornoVon) throw new Error('Nicht möglich.');
+        var gegen = -(r.aktion === 'Auslagern' ? -r.menge : r.menge);
+        if ((map()[key(r)] || 0) + gegen < 0) throw new Error('Storno nicht möglich: zu wenig Bestand.');
+        var s = neu('Demo', 'Storno', r.platz, r.nr, gegen, r.einheit, '', r.kg);
+        s.stornoZu = r.zeile; r.stornoVon = 'Demo'; r.stornoAm = jetzt();
+        return { ok: true, text: 'Storniert (Demo, nicht gespeichert)' };
+      },
+      anlegen: function (d) {
+        if (d.typ === 'Artikel') artikel.push({ nr: d.code, name: d.code, lager: d.lager, einheit: d.lager === 'Farbenlager' ? 'Sack' : 'Palette', sackKg: d.lager === 'Farbenlager' ? (zahl(d.sackKg) || 25) : 0 });
+        else plaetze.push({ code: d.code, name: d.bezeichnung, lager: d.lager });
+        return { ok: true, text: d.code + ' angelegt (Demo, nicht gespeichert)' };
+      }
+    };
+  })();
 
   // ---------- Suchbares Dropdown ----------
   function suchfeld(rootId, quelle, anzeigen, gewaehlt) {
@@ -306,14 +460,28 @@
     function render() {
       var q = inp.value.trim().toLowerCase();
       var items = quelle().filter(function (it) { return anzeigen(it).text.toLowerCase().indexOf(q) >= 0; });
-      liste.innerHTML = items.length ? '' : '<div class="klein">Nichts gefunden</div>';
+      liste.innerHTML = items.length ? '' : '<div class="klein">Keine Treffer</div>';
       items.slice(0, 60).forEach(function (it) {
         var a = anzeigen(it), d = document.createElement('div');
         d.innerHTML = '<b>' + esc(a.titel) + '</b> <small>' + esc(a.sub) + '</small>';
-        d.addEventListener('mousedown', function (e) { e.preventDefault(); waehle(it); });
+        // Antippen wählt aus, Scrollen nicht: mousedown nur abfangen, gewählt wird erst beim Klick
+        d.addEventListener('mousedown', function (e) { e.preventDefault(); });
+        d.addEventListener('click', function () { waehle(it); });
         liste.appendChild(d);
       });
       liste.style.display = 'block';
+    }
+    function exakt() {
+      // Genau eingetippter Name wird übernommen, wenn kein anderer Eintrag damit beginnt
+      var q = inp.value.trim().toLowerCase();
+      if (!q) return false;
+      var alle = quelle(), gleich = null, andere = 0;
+      alle.forEach(function (it) {
+        var t = anzeigen(it).titel.toLowerCase();
+        if (t === q) gleich = it; else if (t.indexOf(q) === 0) andere++;
+      });
+      if (gleich && !andere) { waehle(gleich); return true; }
+      return false;
     }
     function waehle(it) {
       api.wert = it;
@@ -324,10 +492,19 @@
       gewaehlt(it);
     }
     inp.addEventListener('focus', function () { if (api.wert) { inp.select(); } render(); });
-    inp.addEventListener('input', function () { if (api.wert) { api.wert = null; gewaehlt(null); } render(); });
-    inp.addEventListener('blur', function () { setTimeout(function () { liste.style.display = 'none'; if (!api.wert) inp.value = ''; }, 150); });
+    inp.addEventListener('input', function () {
+      if (api.wert) { api.wert = null; gewaehlt(null); }
+      if (!exakt()) render();
+    });
+    inp.addEventListener('blur', function () {
+      setTimeout(function () {
+        liste.style.display = 'none';
+        if (!api.wert && !exakt()) inp.value = '';
+      }, 150);
+    });
     x.addEventListener('click', function () { waehle(null); });
     api.setzen = waehle;
+    api.neuZeigen = function () { if (api.wert) waehle(api.wert); };
     return api;
   }
 
@@ -335,19 +512,36 @@
 
   function artikelPasst(a) { return !S.platz || a.lager === S.platz.lager; }
 
+  /** Kurztext, womit ein Platz belegt ist, z. B. "28 Paletten Adstif" oder "frei". */
+  function belegtText(code) {
+    var l = S.bestand.filter(function (b) { return b.platz === code; });
+    if (!l.length) return 'frei';
+    return l.map(function (b) {
+      var t = [];
+      if (b.menge > 0) t.push(b.menge + ' ' + einh(b.menge, b.einheit));
+      if (b.anbruch.length) t.push(b.anbruch.length + ' ' + einh(b.anbruch.length, 'Anbruchsack'));
+      return t.join(' + ') + ' ' + b.name;
+    }).join(', ');
+  }
+
   function bauFormular() {
     feldPlatz = suchfeld('suchPlatz',
       function () { return S.stamm.plaetze; },
-      function (p) { return { titel: p.code, sub: p.name + (p.lager === 'Farbenlager' ? ' (Farbenlager)' : ''), text: p.code + ' ' + p.name + ' ' + p.lager }; },
+      function (p) {
+        var bel = belegtText(p.code);
+        var sub = p.name + (bel === 'frei' ? ' – frei' : ' (' + bel + ')');
+        return { titel: p.code, sub: sub, text: p.code + ' ' + p.name + ' ' + bel };
+      },
       function (p) {
         S.platz = p;
         if (S.artikel && p && S.artikel.lager !== p.lager) feldArtikel.setzen(null);
+        $('menge').value = 1;
         aktualisieren();
       });
     feldArtikel = suchfeld('suchArtikel',
       function () { return S.stamm.artikel.filter(artikelPasst); },
       function (a) { return { titel: a.name, sub: '', text: a.name }; },
-      function (a) { S.artikel = a; aktualisieren(); });
+      function (a) { S.artikel = a; $('menge').value = 1; aktualisieren(); });
   }
 
   function eintragVon(platz, nr) {
@@ -372,21 +566,61 @@
     aktualisieren();
   }
 
+  function sackKg() { return (S.artikel && S.artikel.sackKg) || 25; }
+
+  /** Wie viel von der gewählten Sorte (voll oder Anbruchsack mit diesen Kilo) auf dem Platz liegt. */
+  function verfuegbar() {
+    if (!S.platz || !S.artikel) return 0;
+    var e = eintragVon(S.platz.code, S.artikel.nr);
+    if (!S.anbruch) return e.menge;
+    var kg = zahl($('kg').value);
+    return e.anbruch.filter(function (k) { return Math.abs(k - kg) < 0.01; }).length;
+  }
+
+  function kgOk() {
+    var kg = zahl($('kg').value);
+    return kg > 0 && kg < sackKg();
+  }
+
+  function verwText() { return $('verwendung').value.trim(); }
+
   function aktualisieren() {
     var bereit = !!(S.platz && S.artikel);
     var sack = !!(S.artikel && S.artikel.einheit === 'Sack');
     if (!sack && S.anbruch) { S.anbruch = false; $('artVoll').classList.add('aktiv'); $('artAnbruch').classList.remove('aktiv'); $('kg').value = ''; }
     zeigen($('anbruchBox'), sack);
     zeigen($('kgBox'), !!S.anbruch);
+    $('artVoll').textContent = 'Voller Sack (' + kgText(sackKg()) + ')';
     $('einheit').textContent = S.anbruch ? 'Sack' : S.artikel ? S.artikel.einheit : (S.platz && S.platz.lager === 'Farbenlager' ? 'Sack' : 'Palette');
-    ['btnEin', 'btnAus', 'btnAnf'].forEach(function (id) { $(id).disabled = !bereit; });
+    zeigen($('hinPlatz'), !S.platz);
+    zeigen($('hinArtikel'), !S.artikel);
+
+    var m = Number(String($('menge').value).trim());
+    var ganz = Math.floor(m) === m;
+    var mOk = ganz && m > 0;
+    var vorh = verfuegbar();
+    var hin = '';
+    if (!ganz || m <= 0) hin = 'Menge muss größer als 0 sein';
+    else if (bereit && S.user && S.user.darfAuslagern && m > vorh && (!S.anbruch || kgOk())) hin = 'Nur ' + vorh + ' vorhanden (Auslagern nicht möglich)';
+    $('hinMenge').textContent = hin;
+    zeigen($('hinMenge'), !!hin);
+
+    var anbruchOk = !S.anbruch || kgOk();
+    zeigen($('hinKg'), !!S.anbruch && !!$('kg').value.trim() && !kgOk());
+    $('hinKg').textContent = 'Kilo müssen mehr als 0 und unter ' + kgText(sackKg()) + ' sein';
+    var verwFehlt = !verwText();
+    zeigen($('hinVerw'), bereit && verwFehlt && !!(S.user && S.user.darfAuslagern));
+
+    $('btnEin').disabled = S.busy || !bereit || !mOk || !anbruchOk;
+    $('btnAus').disabled = S.busy || !bereit || !mOk || !anbruchOk || m > vorh || verwFehlt;
+    $('btnAnf').disabled = S.busy || !bereit || !ganz || m < 0 || !anbruchOk;
+
     var info = $('aktBestand'), chips = $('kgChips');
     chips.innerHTML = '';
     if (bereit) {
       var e = eintragVon(S.platz.code, S.artikel.nr);
       info.textContent = 'Aktuell auf ' + S.platz.code + ': ' + bestandText(e, S.artikel.einheit) + ' ' + S.artikel.name;
       zeigen(info, true);
-      $('btnAus').disabled = S.anbruch ? !e.anbruch.length : e.menge <= 0;
       if (S.anbruch) {
         $('kgLabel').textContent = e.anbruch.length
           ? 'Kilo im Anbruchsack (zum Auslagern unten antippen)'
@@ -394,7 +628,7 @@
         e.anbruch.forEach(function (k) {
           var b = document.createElement('button');
           b.type = 'button'; b.textContent = kgText(k);
-          if (String(k).replace('.', ',') === $('kg').value.trim() || String(k) === $('kg').value.trim()) b.classList.add('aktiv');
+          if (Math.abs(k - zahl($('kg').value)) < 0.01) b.classList.add('aktiv');
           b.addEventListener('click', function () { $('kg').value = String(k).replace('.', ','); aktualisieren(); });
           chips.appendChild(b);
         });
@@ -404,71 +638,126 @@
     }
   }
 
-  // ---------- Gemerkte Einträge für "Wofür?" (pro Handy) ----------
-  function verwListe() {
+  // ---------- "Wofür?": Vorschläge aus früheren Einträgen (alle Handys + dieses Handy) ----------
+  function verwLokal() {
     try { return JSON.parse(localStorage.getItem(SPEICHER + '.verw')) || []; } catch (e) { return []; }
   }
   function verwSpeichern(l) { localStorage.setItem(SPEICHER + '.verw', JSON.stringify(l.slice(0, 30))); }
+  function verwListe() {
+    var seen = {}, out = [];
+    verwLokal().concat(S.verwServer).forEach(function (t) {
+      var k = String(t).trim().toLowerCase();
+      if (k && !seen[k]) { seen[k] = 1; out.push(String(t).trim()); }
+    });
+    return out;
+  }
+  /** Gleiche Schreibweise erzwingen: "maschine 25" wird zu "Maschine 25", wenn es das schon gibt. */
+  function verwNormal(t) {
+    t = String(t || '').trim().replace(/\s+/g, ' ');
+    var k = t.toLowerCase();
+    var treffer = verwListe().filter(function (x) { return x.toLowerCase().replace(/\s+/g, ' ') === k; })[0];
+    return treffer || t;
+  }
   function verwMerken(t) {
     t = String(t || '').trim();
     if (!t) return;
-    verwSpeichern([t].concat(verwListe().filter(function (x) { return x.toLowerCase() !== t.toLowerCase(); })));
+    verwSpeichern([t].concat(verwLokal().filter(function (x) { return x.toLowerCase() !== t.toLowerCase(); })));
   }
   function bauVerwendung() {
     var inp = $('verwendung'), liste = $('suchVerw').querySelector('.liste');
     function render() {
       var q = inp.value.trim().toLowerCase();
-      var items = verwListe().filter(function (x) { return x.toLowerCase().indexOf(q) >= 0 && x.toLowerCase() !== q; });
+      var lokal = verwLokal().map(function (x) { return x.toLowerCase(); });
+      var items = verwListe().filter(function (x) { return x.toLowerCase().indexOf(q) >= 0 && x.toLowerCase() !== q; }).slice(0, 12);
       liste.innerHTML = '';
       if (!items.length) { liste.style.display = 'none'; return; }
       items.forEach(function (t) {
         var d = document.createElement('div'); d.className = 'eintrag';
         var s = document.createElement('span'); s.textContent = t;
-        var x = document.createElement('button'); x.type = 'button'; x.className = 'del'; x.textContent = '×'; x.setAttribute('aria-label', 'Eintrag löschen');
-        s.addEventListener('mousedown', function (e) { e.preventDefault(); inp.value = t; liste.style.display = 'none'; inp.blur(); });
-        x.addEventListener('mousedown', function (e) {
-          e.preventDefault();
-          verwSpeichern(verwListe().filter(function (y) { return y !== t; }));
-          render();
-        });
-        d.appendChild(s); d.appendChild(x); liste.appendChild(d);
+        s.addEventListener('mousedown', function (e) { e.preventDefault(); });
+        s.addEventListener('click', function () { inp.value = t; liste.style.display = 'none'; inp.blur(); aktualisieren(); });
+        d.appendChild(s);
+        if (lokal.indexOf(t.toLowerCase()) >= 0 && S.verwServer.map(function (x) { return x.toLowerCase(); }).indexOf(t.toLowerCase()) < 0) {
+          var x = document.createElement('button'); x.type = 'button'; x.className = 'del'; x.textContent = '×'; x.setAttribute('aria-label', 'Eintrag löschen');
+          x.addEventListener('mousedown', function (e) { e.preventDefault(); });
+          x.addEventListener('click', function () { verwSpeichern(verwLokal().filter(function (y) { return y !== t; })); render(); });
+          d.appendChild(x);
+        }
+        liste.appendChild(d);
       });
       liste.style.display = 'block';
     }
     inp.addEventListener('focus', render);
-    inp.addEventListener('input', render);
-    inp.addEventListener('blur', function () { setTimeout(function () { liste.style.display = 'none'; }, 150); });
+    inp.addEventListener('input', function () { render(); aktualisieren(); });
+    inp.addEventListener('blur', function () {
+      setTimeout(function () { liste.style.display = 'none'; if (inp.value.trim()) inp.value = verwNormal(inp.value); aktualisieren(); }, 150);
+    });
+  }
+  function ladeVerwendungen() {
+    return server('getVerwendungen').then(function (l) { S.verwServer = l || []; }).catch(function () {});
   }
 
   // ---------- Buchen ----------
   function buchen(aktion) {
-    var menge = parseInt($('menge').value, 10);
-    if (!(menge > 0)) { meldung('Bitte eine Menge größer 0 eingeben.', false); return; }
-    if (S.anbruch && !$('kg').value.trim()) {
+    if (S.busy) return;
+    var menge = Number(String($('menge').value).trim());
+    var istAnf = aktion === 'Anfangsbestand';
+    if (Math.floor(menge) !== menge || menge < 0 || (!istAnf && menge === 0)) { meldung('Menge muss größer als 0 sein.', false); return; }
+    if (S.anbruch && !kgOk()) {
       meldung(aktion === 'Auslagern' ? 'Bitte den Anbruchsack antippen, den du nimmst.' : 'Bitte die Kilo des Anbruchsacks eingeben.', false);
       return;
     }
+    var verw = verwNormal($('verwendung').value);
+    if (aktion === 'Auslagern' && !verw) { meldung('Bitte beim Auslagern eintragen, wofür.', false); return; }
+    $('verwendung').value = verw;
+
+    var vorh = verfuegbar();
+    var einheit = S.anbruch ? 'Anbruchsack' : S.artikel.einheit;
+    var was = menge + ' ' + einh(menge, einheit) + (S.anbruch ? ' ' + kgText(zahl($('kg').value)) : '');
+    var titel, text, warn = '', okKlasse = { Einlagern: 'ein', Auslagern: 'aus', Anfangsbestand: 'anf' }[aktion];
+    if (aktion === 'Auslagern') {
+      titel = 'Auslagern bestätigen';
+      text = 'Auslagern: ' + was + ' ' + S.artikel.name + ' von ' + S.platz.code + '. Bestand ' + vorh + ' → ' + (vorh - menge) + '.' + (verw ? ' Wofür: ' + verw + '.' : '');
+    } else if (aktion === 'Einlagern') {
+      titel = 'Einlagern bestätigen';
+      text = 'Einlagern: ' + was + ' ' + S.artikel.name + ' auf ' + S.platz.code + '. Bestand ' + vorh + ' → ' + (vorh + menge) + '.';
+      var fremd = S.bestand.filter(function (b) { return b.platz === S.platz.code && b.nr !== S.artikel.nr; });
+      if (fremd.length) warn = 'Achtung: ' + S.platz.code + ' ist schon belegt mit ' + belegtText(S.platz.code) + '. Trotzdem ' + S.artikel.name + ' dazu einlagern?';
+    } else {
+      titel = 'Anfangsbestand setzen';
+      text = 'Bestand ' + S.artikel.name + ' auf ' + S.platz.code + ' wird auf genau ' + was + ' gesetzt. Bisher: ' + vorh + '.';
+      warn = 'Achtung: Der Bestand wird absolut gesetzt. Die bisherige Menge auf diesem Platz für diesen Artikel wird dabei ersetzt, nicht dazugezählt.';
+    }
+    dialog(titel, text, warn, 'Bestätigen', okKlasse).then(function (ja) {
+      if (!ja) return;
+      senden(aktion, menge, verw);
+    });
+  }
+
+  function senden(aktion, menge, verw) {
     var knopf = { Einlagern: 'btnEin', Auslagern: 'btnAus', Anfangsbestand: 'btnAnf' }[aktion];
     var alt = $(knopf).textContent;
-    ['btnEin', 'btnAus', 'btnAnf'].forEach(function (id) { $(id).disabled = true; });
+    S.busy = true;
+    aktualisieren();
     $(knopf).textContent = 'Wird gebucht …';
     server('buchen', {
       name: S.user.name, pin: S.user.pin, geraet: geraetId(), aktion: aktion,
-      platz: S.platz.code, nr: S.artikel.nr, menge: menge, verwendung: $('verwendung').value,
+      platz: S.platz.code, nr: S.artikel.nr, menge: menge, verwendung: verw,
       anbruch: !!S.anbruch, kg: $('kg').value
     }).then(function (r) {
-      verwMerken($('verwendung').value);
+      if (!S.demo) verwMerken(verw);
       $('verwendung').value = '';
       meldung('✓ ' + r.text + (r.rest ? '. ' + r.rest : ''), true);
       setzeAnbruch(false);
       $('menge').value = 1;
-      // Maske leeren für die nächste Buchung
       feldPlatz.setzen(null);
       feldArtikel.setzen(null);
+      ladeVerwendungen();
       return ladeBestand();
     }).catch(function (e) {
       meldung(e.message, false);
     }).then(function () {
+      S.busy = false;
       $(knopf).textContent = alt;
       aktualisieren();
     });
@@ -476,61 +765,135 @@
 
   // ---------- Bestand und Verlauf ----------
   function ladeBestand() {
-    return server('getBestand').then(function (b) { S.bestand = b; zeigeBestand(); aktualisieren(); });
+    return server('getBestand').then(function (b) {
+      S.bestand = b;
+      zeigeBestand();
+      if (feldPlatz) feldPlatz.neuZeigen();
+      aktualisieren();
+    });
+  }
+
+  function zeigeTab(name) {
+    document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('aktiv', x.dataset.tab === name); });
+    ['buchen', 'bestand', 'verlauf', 'neu'].forEach(function (t) { zeigen($('tab-' + t), t === name); });
+    if (name === 'bestand') ladeBestand().catch(function (e) { meldung(e.message, false); });
+    if (name === 'verlauf') ladeVerlauf();
+    window.scrollTo(0, 0);
   }
 
   function zeigeBestand() {
     var q = $('bestandSuche').value.trim().toLowerCase();
+    $('bestandX').style.display = q ? 'block' : 'none';
     var plaetze = S.stamm.plaetze.slice().sort(function (a, b) { return a.code.localeCompare(b.code, 'de', { numeric: true }); });
-    // Plätze mit Bestand, die nicht (mehr) in der Liste stehen, trotzdem zeigen
     S.bestand.forEach(function (b) {
       if (!plaetze.some(function (p) { return p.code === b.platz; })) plaetze.push({ code: b.platz, name: '' });
     });
     var html = '<table>', treffer = 0;
     plaetze.forEach(function (p) {
+      var alle = S.bestand.filter(function (b) { return b.platz === p.code; });
+      if (S.bfilter === 'belegt' && !alle.length) return;
+      if (S.bfilter === 'frei' && alle.length) return;
       var kopf = (p.code + ' ' + p.name).toLowerCase().indexOf(q) >= 0;
-      var zeilen = S.bestand.filter(function (b) {
-        return b.platz === p.code && (kopf || (b.nr + ' ' + b.name).toLowerCase().indexOf(q) >= 0);
-      });
+      var zeilen = alle.filter(function (b) { return kopf || (b.nr + ' ' + b.name).toLowerCase().indexOf(q) >= 0; });
       if (!kopf && !zeilen.length) return;
       treffer++;
-      html += '<tr class="gruppe"><td colspan="2">' + esc(p.code) + (p.name ? ' – ' + esc(p.name) : '') + '</td></tr>';
+      html += '<tr class="gruppe tippbar" data-platz="' + esc(p.code) + '"><td colspan="2">' + esc(p.code) + (p.name ? ' – ' + esc(p.name) : '') + '</td></tr>';
       if (!zeilen.length) {
-        html += '<tr><td class="klein" colspan="2">frei, nichts eingelagert</td></tr>';
+        html += '<tr class="tippbar" data-platz="' + esc(p.code) + '"><td class="klein" colspan="2">frei, nichts eingelagert</td></tr>';
         return;
       }
       zeilen.forEach(function (b) {
-        html += '<tr><td>' + esc(b.name) + '</td><td class="zahl">' + (b.menge > 0 ? esc(b.menge) + ' ' + esc(einh(b.menge, b.einheit)) : '') +
+        html += '<tr class="tippbar" data-platz="' + esc(p.code) + '" data-nr="' + esc(b.nr) + '"><td>' + esc(b.name) + '</td><td class="zahl">' + (b.menge > 0 ? esc(b.menge) + ' ' + esc(einh(b.menge, b.einheit)) : '') +
           (b.anbruch.length ? (b.menge > 0 ? '<br>' : '') + esc(b.anbruch.length + ' ' + einh(b.anbruch.length, 'Anbruchsack')) +
             '<br><span class="klein">' + esc(b.anbruch.map(kgText).join(', ')) + '</span>' : '') + '</td></tr>';
       });
     });
-    $('bestandListe').innerHTML = treffer ? html + '</table>' : '<p class="klein">Nichts gefunden.</p>';
+    $('bestandListe').innerHTML = treffer ? html + '</table><p class="klein">Zeile antippen, um dort zu buchen.</p>' : '<p class="klein">Keine Treffer</p>';
   }
 
+  function zumBuchen(platz, nr) {
+    var p = S.stamm.plaetze.filter(function (x) { return x.code === platz; })[0];
+    if (!p) { meldung('Lagerplatz ' + platz + ' ist nicht aktiv.', false); return; }
+    zeigeTab('buchen');
+    feldArtikel.setzen(null);
+    feldPlatz.setzen(p);
+    if (nr) {
+      var a = S.stamm.artikel.filter(function (x) { return x.nr === nr; })[0];
+      if (a) feldArtikel.setzen(a);
+    }
+  }
+
+  var verlaufDaten = [];
   function ladeVerlauf() {
     $('verlaufListe').innerHTML = '<p class="klein">Lade …</p>';
     server('getLetzteBuchungen', 20).then(function (z) {
+      verlaufDaten = z;
       if (!z.length) { $('verlaufListe').innerHTML = '<p class="klein">Noch keine Buchungen.</p>'; return; }
-      var farbe = { Einlagern: '#4cc479', Auslagern: '#ff8a7a', Anfangsbestand: '#b9a2ee' };
-      $('verlaufListe').innerHTML = '<table>' + z.map(function (r) {
-        return '<tr><td><b style="color:' + (farbe[r.aktion] || '#fff') + '">' + esc(r.aktion) + '</b> ' + esc(r.menge) + ' ' + esc(einh(r.menge, r.einheit)) + (r.kg ? ' ' + esc(kgText(r.kg)) : '') + ' ' + esc(r.name) +
+      var farbe = { Einlagern: '#4cc479', Auslagern: '#ff8a7a', Anfangsbestand: '#b9a2ee', Storno: '#f0c24b' };
+      $('verlaufListe').innerHTML = '<table>' + z.map(function (r, i) {
+        var m = Number(String(r.menge).replace(',', '.'));
+        var mengeTxt = (r.aktion === 'Storno' || r.aktion === 'Anfangsbestand') && m > 0 ? '+' + r.menge : r.menge;
+        var darf = r.aktion !== 'Storno' && !r.stornoVon && S.user && (r.wer === S.user.name || S.user.admin);
+        return '<tr class="' + (r.stornoVon ? 'storniert' : '') + '"><td><b style="color:' + (farbe[r.aktion] || '#fff') + '">' + esc(r.aktion) + '</b> ' +
+          esc(mengeTxt) + ' ' + esc(einh(m, r.einheit)) + (r.kg ? ' ' + esc(kgText(r.kg)) : '') + ' ' + esc(r.name) +
           (r.verw ? ' <span class="klein">für ' + esc(r.verw) + '</span>' : '') +
-          '<br><span class="klein">' + esc(r.platz) + ' · ' + esc(r.wer) + ' · ' + esc(r.zeit) + '</span></td></tr>';
+          '<br><span class="klein">' + esc(r.platz) + ' · ' + esc(r.wer) + ' · ' + esc(r.zeit) + '</span>' +
+          (r.stornoVon ? '<br><span class="stornoTag">storniert von ' + esc(r.stornoVon) + ' am ' + esc(r.stornoAm) + '</span>' : '') +
+          (r.aktion === 'Storno' && r.stornoZu ? '<br><span class="klein">Gegenbuchung</span>' : '') +
+          '</td><td class="zahl">' + (darf ? '<button type="button" class="stornoBtn" data-i="' + i + '">Stornieren</button>' : '') + '</td></tr>';
       }).join('') + '</table>';
     }).catch(function (e) { $('verlaufListe').innerHTML = '<p class="klein">' + esc(e.message) + '</p>'; });
+  }
+
+  function stornoFrage(r) {
+    var m = Number(String(r.menge).replace(',', '.'));
+    var text = r.aktion + ' ' + r.menge + ' ' + einh(m, r.einheit) + (r.kg ? ' ' + kgText(r.kg) : '') + ' ' + r.name + ' auf ' + r.platz + ' vom ' + r.zeit + ' (' + r.wer + ') wird rückgängig gemacht.';
+    dialog('Buchung stornieren?', text, 'Es wird eine Gegenbuchung gespeichert. Die ursprüngliche Buchung bleibt sichtbar und wird als storniert markiert.', 'Stornieren', 'aus')
+      .then(function (ja) {
+        if (!ja) return;
+        $('verlaufListe').querySelectorAll('.stornoBtn').forEach(function (b) { b.disabled = true; });
+        server('stornieren', { name: S.user.name, pin: S.user.pin, geraet: geraetId(), zeile: r.zeile })
+          .then(function (res) { meldung('✓ ' + res.text, true); return ladeBestand(); })
+          .catch(function (e) { meldung(e.message, false); })
+          .then(ladeVerlauf);
+      });
+  }
+
+  // ---------- Neu anlegen ----------
+  function neuPruefen() {
+    var art = $('neuTyp').value === 'Artikel';
+    var code = $('neuCode').value.trim(), bez = $('neuBez').value.trim();
+    var farben = $('neuLager').value === 'Farbenlager';
+    zeigen($('neuSackBox'), art && farben);
+    var doppelt = false;
+    if (code) {
+      var k = code.toLowerCase();
+      doppelt = art
+        ? S.stamm.artikel.some(function (a) { return a.name.toLowerCase() === k; })
+        : S.stamm.plaetze.some(function (p) { return p.code.toLowerCase() === k; });
+    }
+    $('neuHinweis').textContent = doppelt ? code + ' gibt es schon' : '';
+    zeigen($('neuHinweis'), doppelt);
+    var kgOkNeu = !(art && farben) || zahl($('neuSack').value) > 0;
+    $('neuCode').classList.toggle('fehlt', !code);
+    $('neuBez').classList.toggle('fehlt', !art && !bez);
+    $('neuSack').classList.toggle('fehlt', !kgOkNeu);
+    $('btnNeu').disabled = S.busy || !code || doppelt || (!art && !bez) || !kgOkNeu;
   }
 
   // ---------- Anmeldung ----------
   function zeigeApp() {
     zeigen($('seiteLogin'), false);
     zeigen($('seiteApp'), true);
-    zeigen($('abmelden'), true);
+    zeigen($('abmelden'), !S.demo);
+    zeigen($('demoBanner'), S.demo);
     $('werName').textContent = S.user.name;
+    $('alsName').textContent = S.user.name;
     zeigen($('btnAnf'), S.user.darfAnfangsbestand);
     zeigen($('btnEin'), !!S.user.darfEinlagern);
     zeigen($('btnAus'), !!S.user.darfAuslagern);
     zeigen($('tabNeu'), !!S.user.darfStammdaten);
+    ladeVerwendungen();
     ladeBestand().catch(function (e) { meldung(e.message, false); });
   }
 
@@ -543,12 +906,17 @@
       S.stamm.mitarbeiter.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('');
   }
 
+  function benutzer(u, pin) {
+    return { name: u.name, pin: pin, darfAnfangsbestand: u.darfAnfangsbestand, darfStammdaten: u.darfStammdaten,
+      darfEinlagern: u.darfEinlagern, darfAuslagern: u.darfAuslagern, admin: !!u.admin };
+  }
+
   function anmelden() {
     var name = $('loginName').value, pin = $('loginPin').value.trim();
     if (!name || !pin) { meldung('Bitte Name und PIN eingeben.', false); return; }
     $('btnLogin').disabled = true;
     server('login', name, pin).then(function (u) {
-      S.user = { name: u.name, pin: pin, darfAnfangsbestand: u.darfAnfangsbestand, darfStammdaten: u.darfStammdaten, darfEinlagern: u.darfEinlagern, darfAuslagern: u.darfAuslagern };
+      S.user = benutzer(u, pin);
       localStorage.setItem(SPEICHER + '.user', JSON.stringify(S.user));
       $('loginPin').value = '';
       zeigeApp();
@@ -556,47 +924,90 @@
       .then(function () { $('btnLogin').disabled = false; });
   }
 
+  function demoStarten() {
+    S.demo = true;
+    S.bestand = [];
+    server('getStammdaten').then(function (st) {
+      S.stamm = st;
+      return server('login', 'Demo', '');
+    }).then(function (u) {
+      S.user = benutzer(u, '');
+      feldPlatz.setzen(null); feldArtikel.setzen(null);
+      zeigeTab('buchen');
+      zeigeApp();
+      meldung('Demo-Modus: nichts wird gespeichert', true);
+    });
+  }
+
   // ---------- Start ----------
   function start() {
     document.querySelectorAll('.tabs button').forEach(function (b) {
-      b.addEventListener('click', function () {
-        document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('aktiv', x === b); });
-        ['buchen', 'bestand', 'verlauf', 'neu'].forEach(function (t) { zeigen($('tab-' + t), t === b.dataset.tab); });
-        if (b.dataset.tab === 'bestand') ladeBestand();
-        if (b.dataset.tab === 'verlauf') ladeVerlauf();
-      });
+      b.addEventListener('click', function () { zeigeTab(b.dataset.tab); });
     });
     $('btnLogin').addEventListener('click', anmelden);
     $('loginPin').addEventListener('keydown', function (e) { if (e.key === 'Enter') anmelden(); });
+    $('btnDemo').addEventListener('click', demoStarten);
+    $('demoEnde').addEventListener('click', function () { location.reload(); });
     $('abmelden').addEventListener('click', function () {
       localStorage.removeItem(SPEICHER + '.user'); S.user = null; zeigeLogin();
     });
-    $('minus').addEventListener('click', function () { $('menge').value = Math.max(1, (parseInt($('menge').value, 10) || 1) - 1); });
-    $('plus').addEventListener('click', function () { $('menge').value = (parseInt($('menge').value, 10) || 0) + 1; });
+    $('dlgOk').addEventListener('click', function () { dialogZu(true); });
+    $('dlgAb').addEventListener('click', function () { dialogZu(false); });
+    $('minus').addEventListener('click', function () { $('menge').value = Math.max(1, (parseInt($('menge').value, 10) || 1) - 1); aktualisieren(); });
+    $('plus').addEventListener('click', function () { $('menge').value = Math.max(0, parseInt($('menge').value, 10) || 0) + 1; aktualisieren(); });
+    $('menge').addEventListener('input', aktualisieren);
     $('btnEin').addEventListener('click', function () { buchen('Einlagern'); });
     $('btnAus').addEventListener('click', function () { buchen('Auslagern'); });
     $('btnAnf').addEventListener('click', function () { buchen('Anfangsbestand'); });
     $('bestandSuche').addEventListener('input', zeigeBestand);
+    $('bestandX').addEventListener('click', function () { $('bestandSuche').value = ''; zeigeBestand(); });
+    document.querySelectorAll('#bestandFilter button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        S.bfilter = b.dataset.f;
+        document.querySelectorAll('#bestandFilter button').forEach(function (x) { x.classList.toggle('aktiv', x === b); });
+        zeigeBestand();
+      });
+    });
+    $('bestandListe').addEventListener('click', function (e) {
+      var tr = e.target.closest('tr.tippbar');
+      if (tr) zumBuchen(tr.dataset.platz, tr.dataset.nr);
+    });
+    $('verlaufListe').addEventListener('click', function (e) {
+      var b = e.target.closest('.stornoBtn');
+      if (b) stornoFrage(verlaufDaten[Number(b.dataset.i)]);
+    });
     $('artVoll').addEventListener('click', function () { setzeAnbruch(false); });
     $('artAnbruch').addEventListener('click', function () { setzeAnbruch(true); });
     $('kg').addEventListener('input', aktualisieren);
+    document.querySelectorAll('#kgPlus button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var n = Number(b.dataset.kg);
+        var v = n ? Math.round(((zahl($('kg').value) || 0) + n) * 10) / 10 : '';
+        $('kg').value = String(v).replace('.', ',');
+        aktualisieren();
+      });
+    });
+    ['neuCode', 'neuBez', 'neuSack'].forEach(function (id) { $(id).addEventListener('input', neuPruefen); });
+    $('neuLager').addEventListener('change', neuPruefen);
     $('neuTyp').addEventListener('change', function () {
       var art = $('neuTyp').value === 'Artikel';
-      $('neuCodeLabel').textContent = art ? 'Artikel (Bezeichnung / Materialnummer)' : 'Lagerplatz-Code';
+      $('neuCodeLabel').innerHTML = (art ? 'Artikel (Bezeichnung / Materialnummer)' : 'Lagerplatz-Code') + ' <span class="pflicht">*</span>';
       $('neuCode').placeholder = art ? 'z. B. Terluran GP35 rot' : 'z. B. A4';
       zeigen($('neuBezBox'), !art);
+      neuPruefen();
     });
     $('btnNeu').addEventListener('click', function () {
-      $('btnNeu').disabled = true;
+      if ($('btnNeu').disabled) return;
+      S.busy = true; $('btnNeu').disabled = true;
       server('anlegen', {
         name: S.user.name, pin: S.user.pin, typ: $('neuTyp').value,
-        code: $('neuCode').value, bezeichnung: $('neuBez').value, lager: $('neuLager').value
+        code: $('neuCode').value, bezeichnung: $('neuBez').value, lager: $('neuLager').value, sackKg: $('neuSack').value
       }).then(function (r) {
         meldung('✓ ' + r.text, true);
         $('neuCode').value = ''; $('neuBez').value = '';
         return server('getStammdaten').then(function (st) { S.stamm = st; });
       }).catch(function (e) { meldung(e.message, false); })
-        .then(function () { $('btnNeu').disabled = false; });
+        .then(function () { S.busy = false; neuPruefen(); });
     });
 
     server('getStammdaten').then(function (st) {
@@ -604,12 +1015,13 @@
       zeigen($('laden'), false);
       bauFormular();
       bauVerwendung();
+      neuPruefen();
       var gespeichert = null;
       try { gespeichert = JSON.parse(localStorage.getItem(SPEICHER + '.user')); } catch (e) {}
       if (gespeichert && st.mitarbeiter.indexOf(gespeichert.name) >= 0) {
         // PIN noch einmal prüfen, falls sie in der Tabelle geändert wurde
         server('login', gespeichert.name, gespeichert.pin).then(function (u) {
-          S.user = { name: u.name, pin: gespeichert.pin, darfAnfangsbestand: u.darfAnfangsbestand, darfStammdaten: u.darfStammdaten, darfEinlagern: u.darfEinlagern, darfAuslagern: u.darfAuslagern };
+          S.user = benutzer(u, gespeichert.pin);
           zeigeApp();
         }).catch(function () { zeigeLogin(); });
       } else {
