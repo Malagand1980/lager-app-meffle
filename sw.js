@@ -1,7 +1,7 @@
 // Lager Meffle – Service Worker
 // Die App-Seite wird immer zuerst frisch aus dem Netz geholt (so kommen Updates sofort an).
 // Nur ohne Netz wird die zuletzt gespeicherte Version gezeigt. Buchungen laufen nie über den Cache.
-var CACHE = 'lager-meffle-v11';
+var CACHE = 'lager-meffle-v12';
 var DATEIEN = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'hintergrund.jpg'];
 
 self.addEventListener('install', function (e) {
@@ -19,7 +19,8 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request).then(function (res) {
+    // no-cache: immer beim Server nachfragen, ob es eine neue Version gibt (nicht 10 Minuten alten Browser-Cache nehmen)
+    fetch(url.href, { cache: 'no-cache' }).then(function (res) {
       var kopie = res.clone();
       caches.open(CACHE).then(function (c) { c.put(e.request, kopie); });
       return res;

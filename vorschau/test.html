@@ -559,6 +559,8 @@
       },
       function (p) {
         S.platz = p;
+        // Platz geleert, Artikel steht schon: ab jetzt gilt "Artikel zuerst" (nur Plätze mit Bestand)
+        if (!p && S.artikel) S.artikelZuerst = true;
         if (S.artikel && p && S.artikel.lager !== p.lager) feldArtikel.setzen(null);
         $('menge').value = 1;
         aktualisieren();
