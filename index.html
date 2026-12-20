@@ -125,6 +125,8 @@
   .alsWer { font-size: 19px; padding: 10px 12px; margin-bottom: 4px; border-radius: 8px; background: #1d4f7c; color: #fff; text-align: center; }
   .hinweis { font-size: 14px; color: var(--text-muted); margin-top: 5px; }
   .hinweis.warn { color: #ffb4a8; font-weight: 600; }
+  /* Tipp auf grauen Knopf geht an den Bereich dahinter, damit die App zeigen kann, was fehlt */
+  #tab-buchen .gross:disabled, #btnNeu:disabled { pointer-events: none; }
   .pflicht { color: #ffb4a8; }
   input.fehlt { border: 2px solid #e0533f; box-shadow: 0 0 0 2px rgba(224,83,63,.25); }
   .zweit { display: block; width: 100%; margin-top: 12px; padding: 14px; border-radius: 10px; border: 1px dashed #c49b2d; background: transparent; color: #f0c24b; font-size: 16px; font-weight: 600; }
@@ -209,6 +211,7 @@
             <input id="kg" inputmode="decimal" autocomplete="off" placeholder="z. B. 12,5">
             <div id="kgPlus" class="chips"><button type="button" data-kg="5">+5</button><button type="button" data-kg="10">+10</button><button type="button" data-kg="20">+20</button><button type="button" data-kg="0">Leeren</button></div>
             <div class="hinweis warn versteckt" id="hinKg"></div>
+            <div class="hinweis versteckt" id="kgAnzeige"></div>
             <div id="kgChips" class="chips"></div>
           </div>
         </div>
@@ -323,7 +326,7 @@
   }
 
   // ---------- Zustand ----------
-  var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, verwServer: [], bfilter: 'alle' };
+  var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, verwServer: [], bfilter: 'alle', versuch: '', neuVersuch: false };
   var SPEICHER = 'lagerMeffle.v1';
 
   function einh(n, e) {
@@ -456,7 +459,7 @@
   // ---------- Suchbares Dropdown ----------
   function suchfeld(rootId, quelle, anzeigen, gewaehlt) {
     var root = $(rootId), inp = root.querySelector('input'), liste = root.querySelector('.liste'), x = root.querySelector('.x');
-    var api = { wert: null };
+    var api = { wert: null, offen: false };
     function render() {
       var q = inp.value.trim().toLowerCase();
       var items = quelle().filter(function (it) { return anzeigen(it).text.toLowerCase().indexOf(q) >= 0; });
@@ -485,6 +488,7 @@
     }
     function waehle(it) {
       api.wert = it;
+      api.offen = false;
       inp.value = it ? anzeigen(it).titel + (anzeigen(it).sub ? ' – ' + anzeigen(it).sub : '') : '';
       liste.style.display = 'none';
       x.style.display = it ? 'block' : 'none';
@@ -493,7 +497,9 @@
     }
     inp.addEventListener('focus', function () { if (api.wert) { inp.select(); } render(); });
     inp.addEventListener('input', function () {
-      if (api.wert) { api.wert = null; gewaehlt(null); }
+      // "offen" = etwas eingetippt, aber noch nichts aus der Liste gewählt
+      api.offen = !!inp.value.trim();
+      if (api.wert) { api.wert = null; gewaehlt(null); } else aktualisieren();
       if (!exakt()) render();
     });
     inp.addEventListener('blur', function () {
@@ -592,24 +598,42 @@
     zeigen($('kgBox'), !!S.anbruch);
     $('artVoll').textContent = 'Voller Sack (' + kgText(sackKg()) + ')';
     $('einheit').textContent = S.anbruch ? 'Sack' : S.artikel ? S.artikel.einheit : (S.platz && S.platz.lager === 'Farbenlager' ? 'Sack' : 'Palette');
+    // Im leeren Formular grauer Hinweis; rot erst, wenn etwas eingetippt aber nicht gewählt wurde
+    // oder jemand auf einen grauen Knopf getippt hat
     zeigen($('hinPlatz'), !S.platz);
     zeigen($('hinArtikel'), !S.artikel);
+    $('hinPlatz').classList.toggle('warn', !S.platz && (!!(feldPlatz && feldPlatz.offen) || !!S.versuch));
+    $('hinArtikel').classList.toggle('warn', !S.artikel && (!!(feldArtikel && feldArtikel.offen) || !!S.versuch));
 
     var m = Number(String($('menge').value).trim());
     var ganz = Math.floor(m) === m;
     var mOk = ganz && m > 0;
     var vorh = verfuegbar();
-    var hin = '';
+    var hin = '', hinRot = true;
+    var hatAnbruch = bereit && eintragVon(S.platz.code, S.artikel.nr).anbruch.length > 0;
     if (!ganz || m <= 0) hin = 'Menge muss größer als 0 sein';
-    else if (bereit && S.user && S.user.darfAuslagern && m > vorh && (!S.anbruch || kgOk())) hin = 'Nur ' + vorh + ' vorhanden (Auslagern nicht möglich)';
+    else if (bereit && S.anbruch && !$('kg').value.trim()) {
+      // Anbruch-Modus ohne Auswahl: erst Sack wählen (oder Kilo für einen neuen Sack eintragen)
+      hin = hatAnbruch ? 'Bitte Sack wählen' : 'Bitte Kilo eintragen';
+      hinRot = !!S.versuch;
+    }
+    // "Nur X vorhanden" nur, wenn wirklich zu viel da steht (oder jemand Auslagern wollte)
+    else if (bereit && S.user && S.user.darfAuslagern && m > vorh && (!S.anbruch || kgOk()) && (vorh > 0 || S.versuch === 'Auslagern')) hin = 'Nur ' + vorh + ' vorhanden (Auslagern nicht möglich)';
     $('hinMenge').textContent = hin;
+    $('hinMenge').classList.toggle('warn', hinRot);
     zeigen($('hinMenge'), !!hin);
+    // Kilo-Anzeige erst, wenn ein Sack gewählt bzw. gültige Kilo eingetragen sind
+    var kgAnz = bereit && S.anbruch && kgOk();
+    zeigen($('kgAnzeige'), kgAnz);
+    if (kgAnz) $('kgAnzeige').textContent = 'Gewählt: Anbruchsack ' + kgText(zahl($('kg').value)) + ' – '
+      + (vorh ? vorh + ' Stück auf ' + S.platz.code + ' vorhanden' : 'noch keiner auf ' + S.platz.code + ' (neuer Anbruchsack)');
 
     var anbruchOk = !S.anbruch || kgOk();
     zeigen($('hinKg'), !!S.anbruch && !!$('kg').value.trim() && !kgOk());
     $('hinKg').textContent = 'Kilo müssen mehr als 0 und unter ' + kgText(sackKg()) + ' sein';
     var verwFehlt = !verwText();
-    var verwPflicht = bereit && verwFehlt && !!(S.user && S.user.darfAuslagern);
+    // "Wofür" nur rot, wenn jemand Auslagern wollte, nie beim Einlagern
+    var verwPflicht = bereit && verwFehlt && S.versuch === 'Auslagern' && !!(S.user && S.user.darfAuslagern);
     zeigen($('hinVerw'), verwPflicht);
     $('verwendung').classList.toggle('fehlt', verwPflicht);
 
@@ -759,6 +783,7 @@
     }).then(function (r) {
       if (!S.demo) verwMerken(verw);
       $('verwendung').value = '';
+      S.versuch = '';
       meldung('✓ ' + r.text + (r.rest ? '. ' + r.rest : ''), true);
       setzeAnbruch(false);
       $('menge').value = 1;
@@ -872,6 +897,13 @@
   }
 
   // ---------- Neu anlegen ----------
+  /** Felder unter "Neu" leeren und rote Markierungen zurücksetzen. */
+  function neuLeeren() {
+    $('neuCode').value = ''; $('neuBez').value = ''; $('neuSack').value = '25';
+    ['neuCode', 'neuBez', 'neuSack'].forEach(function (id) { delete $(id).dataset.beruehrt; });
+    S.neuVersuch = false;
+  }
+
   function neuPruefen() {
     var art = $('neuTyp').value === 'Artikel';
     var code = $('neuCode').value.trim(), bez = $('neuBez').value.trim();
@@ -887,9 +919,11 @@
     $('neuHinweis').textContent = doppelt ? code + ' gibt es schon' : '';
     zeigen($('neuHinweis'), doppelt);
     var kgOkNeu = !(art && farben) || zahl($('neuSack').value) > 0;
-    $('neuCode').classList.toggle('fehlt', !code);
-    $('neuBez').classList.toggle('fehlt', !art && !bez);
-    $('neuSack').classList.toggle('fehlt', !kgOkNeu);
+    // Rot erst, wenn das Feld schon mal bearbeitet wurde oder jemand auf den grauen Knopf getippt hat
+    function rot(id) { return S.neuVersuch || $(id).dataset.beruehrt === '1'; }
+    $('neuCode').classList.toggle('fehlt', !code && rot('neuCode'));
+    $('neuBez').classList.toggle('fehlt', !art && !bez && rot('neuBez'));
+    $('neuSack').classList.toggle('fehlt', !kgOkNeu && rot('neuSack'));
     $('btnNeu').disabled = S.busy || !code || doppelt || (!art && !bez) || !kgOkNeu;
   }
 
@@ -968,8 +1002,21 @@
     $('minus').addEventListener('click', function () { $('menge').value = Math.max(1, (parseInt($('menge').value, 10) || 1) - 1); aktualisieren(); });
     $('plus').addEventListener('click', function () { $('menge').value = Math.max(0, parseInt($('menge').value, 10) || 0) + 1; aktualisieren(); });
     $('menge').addEventListener('input', aktualisieren);
-    $('btnEin').addEventListener('click', function () { buchen('Einlagern'); });
-    $('btnAus').addEventListener('click', function () { buchen('Auslagern'); });
+    // Tipp auf einen grauen Knopf: merken, was der Nutzer wollte, und dann rot zeigen, was fehlt
+    $('tab-buchen').addEventListener('click', function (e) {
+      if (e.target.closest('button, input, .liste')) return;
+      [['btnEin', 'Einlagern'], ['btnAus', 'Auslagern'], ['btnAnf', 'Anfangsbestand']].forEach(function (k) {
+        var b = $(k[0]);
+        if (!b.disabled || b.classList.contains('versteckt') || S.busy) return;
+        var r = b.getBoundingClientRect();
+        if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+          S.versuch = k[1];
+          aktualisieren();
+        }
+      });
+    });
+    $('btnEin').addEventListener('click', function () { S.versuch = 'Einlagern'; aktualisieren(); buchen('Einlagern'); });
+    $('btnAus').addEventListener('click', function () { S.versuch = 'Auslagern'; buchen('Auslagern'); });
     $('btnAnf').addEventListener('click', function () { buchen('Anfangsbestand'); });
     $('bestandSuche').addEventListener('input', zeigeBestand);
     $('bestandX').addEventListener('click', function () { $('bestandSuche').value = ''; zeigeBestand(); });
@@ -999,13 +1046,27 @@
         aktualisieren();
       });
     });
-    ['neuCode', 'neuBez', 'neuSack'].forEach(function (id) { $(id).addEventListener('input', neuPruefen); });
+    ['neuCode', 'neuBez', 'neuSack'].forEach(function (id) {
+      $(id).addEventListener('input', function () { $(id).dataset.beruehrt = '1'; neuPruefen(); });
+    });
+    $('tab-neu').addEventListener('click', function (e) {
+      var b = $('btnNeu');
+      if (e.target.closest('button, input, select') || !b.disabled || S.busy) return;
+      var r = b.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+        S.neuVersuch = true;
+        neuPruefen();
+      }
+    });
     $('neuLager').addEventListener('change', neuPruefen);
     $('neuTyp').addEventListener('change', function () {
       var art = $('neuTyp').value === 'Artikel';
       $('neuCodeLabel').innerHTML = (art ? 'Artikel (Bezeichnung / Materialnummer)' : 'Lagerplatz-Code') + ' <span class="pflicht">*</span>';
       $('neuCode').placeholder = art ? 'z. B. Terluran GP35 rot' : 'z. B. A4';
       zeigen($('neuBezBox'), !art);
+      // Beim Wechsel Artikel/Lagerplatz nichts mitnehmen: Felder leeren, Warnungen zurücksetzen
+      neuLeeren();
+      $('neuLager').value = 'Lager';
       neuPruefen();
     });
     $('btnNeu').addEventListener('click', function () {
@@ -1016,7 +1077,7 @@
         code: $('neuCode').value, bezeichnung: $('neuBez').value, lager: $('neuLager').value, sackKg: $('neuSack').value
       }).then(function (r) {
         meldung('✓ ' + r.text, true);
-        $('neuCode').value = ''; $('neuBez').value = '';
+        neuLeeren();
         return server('getStammdaten').then(function (st) { S.stamm = st; });
       }).catch(function (e) { meldung(e.message, false); })
         .then(function () { S.busy = false; neuPruefen(); });
