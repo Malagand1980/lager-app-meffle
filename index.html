@@ -284,6 +284,7 @@
       <div class="karte">
         <h2 style="margin:0 0 10px">Vorhandene Artikel</h2>
         <div class="such"><input id="matSuche" placeholder="Artikel suchen" autocomplete="off"></div>
+        <button class="zweit versteckt" id="matNurOffene" type="button"></button>
         <div id="matListe" style="margin-top:10px"></div>
       </div>
     </div>
@@ -449,7 +450,8 @@
     ];
     for (var i = 50; i >= 1; i--) plaetze.unshift({ code: String(i), name: '', lager: 'Lager' });
     function material(name, verp, sackKg, saecke, gewicht) {
-      return { nr: name, name: name, lager: VERPACKUNG[verp].lager, einheit: VERPACKUNG[verp].einheit, verpackung: verp,
+      var v = VERPACKUNG[verp] || { lager: '', einheit: '' };
+      return { nr: name, name: name, lager: v.lager, einheit: v.einheit, verpackung: verp,
         sackKg: sackKg || 0, saecke: saecke || 0, gewicht: gewicht || 0 };
     }
     var artikel = [
@@ -605,7 +607,7 @@
 
   var feldPlatz, feldArtikel;
 
-  function artikelPasst(a) { return !S.platz || a.lager === S.platz.lager; }
+  function artikelPasst(a) { return !!a.lager && (!S.platz || a.lager === S.platz.lager); }
 
   /** Kurztext, womit ein Platz belegt ist, z. B. "28 Paletten ADSTIF" oder "frei". */
   function belegtText(code) {
@@ -676,6 +678,10 @@
     feldPlatz.leerText = function (q) {
       return platzFilterAktiv() && !passendePlaetze().length
         ? 'Artikel noch nirgends eingelagert – bitte zuerst Lagerplatz wählen' : 'Keine Treffer';
+    };
+    feldArtikel.leerText = function (q) {
+      return q && S.stamm.artikel.some(function (a) { return !a.lager && a.name.toLowerCase().indexOf(q) >= 0; })
+        ? 'Bei diesem Artikel fehlt noch die Verpackung. Sie wird unter „Artikel“ eingetragen.' : 'Keine Treffer';
     };
   }
 
@@ -1117,14 +1123,22 @@
   function matText(a) {
     if (!a.verpackung) return 'Verpackung noch nicht eingetragen';
     if (a.verpackung === 'Einzelsäcke') return 'Einzelsäcke, ' + kgSchoen(a.sackKg) + ' pro Sack';
+    if (a.verpackung === 'Säcke auf Palette' && !a.saecke) return 'Säcke auf Palette, Säcke pro Palette fehlt noch';
     if (a.verpackung === 'Säcke auf Palette') return a.saecke + ' Säcke × ' + kgSchoen(a.sackKg) + ' = ' + kgSchoen(a.gewicht) + ' pro Palette';
     if (a.verpackung === 'Kartonagen') return a.saecke ? a.saecke.toLocaleString('de-DE') + ' Stück pro Palette' : 'ohne Stückzahl';
     return 'Octabin, ' + (a.gewicht ? kgSchoen(a.gewicht) : 'ohne Gewicht');
   }
 
+  /** Fehlt noch eine Pflichtangabe? Ohne Verpackung lässt sich der Artikel nicht buchen. */
+  function matOffen(a) { return !a.verpackung || (a.verpackung === 'Säcke auf Palette' && !a.saecke); }
+
   function zeigeMaterial() {
+    var offen = S.stamm.artikel.filter(matOffen).length;
+    if (!offen) S.nurOffene = false;
+    $('matNurOffene').textContent = S.nurOffene ? 'Alle Artikel zeigen' : 'Nur unvollständige zeigen (' + offen + ')';
+    zeigen($('matNurOffene'), offen > 0);
     var q = $('matSuche').value.trim().toLowerCase();
-    var l = S.stamm.artikel.filter(function (a) { return a.name.toLowerCase().indexOf(q) >= 0; })
+    var l = S.stamm.artikel.filter(function (a) { return a.name.toLowerCase().indexOf(q) >= 0 && (!S.nurOffene || matOffen(a)); })
       .sort(function (a, b) { return a.name.localeCompare(b.name, 'de', { numeric: true }); });
     var gruppe = '';
     l.sort(function (a, b) { return (a.lager === 'Verpackung') - (b.lager === 'Verpackung'); });
@@ -1373,6 +1387,7 @@
     $('btnMat').addEventListener('click', matSpeichern);
     $('matAbbruch').addEventListener('click', function () { matLeeren(); });
     $('matSuche').addEventListener('input', zeigeMaterial);
+    $('matNurOffene').addEventListener('click', function () { S.nurOffene = !S.nurOffene; zeigeMaterial(); });
     $('matListe').addEventListener('click', function (e) {
       var tr = e.target.closest('tr.tippbar');
       var a = tr && S.stamm.artikel.filter(function (x) { return x.nr === tr.dataset.nr; })[0];
