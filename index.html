@@ -416,16 +416,20 @@
     toastTimer = setTimeout(function () { t.style.display = 'none'; }, ok ? 3000 : 5000);
   }
 
-  /** Einmaliger Hinweis nach einem Update; nicht beim allerersten Öffnen auf einem Handy. */
+  /** Einmaliges Fenster nach einem Update; nicht beim allerersten Öffnen auf einem Handy. */
   function neueVersionMelden(warSchonDa) {
     var alt = null;
     try { alt = localStorage.getItem(SPEICHER + '.version'); localStorage.setItem(SPEICHER + '.version', APP_VERSION); } catch (e) { return; }
-    if (alt !== APP_VERSION && (alt || warSchonDa)) meldung('Neue Version ' + APP_VERSION + ' ist da', true);
+    if (alt !== APP_VERSION && (alt || warSchonDa)) neueVersionFenster();
+  }
+  function neueVersionFenster() {
+    dialog('Neue Version ' + APP_VERSION, 'Eine neue Version wurde von Marcel hochgeladen.', '', 'OK', '', true);
   }
 
   // ---------- Bestätigungs-Dialog ----------
   var dlgFertig = null;
-  function dialog(titel, text, warnung, okText, okKlasse) {
+  function dialog(titel, text, warnung, okText, okKlasse, nurOk) {
+    zeigen($('dlgAb'), !nurOk);
     $('dlgTitel').textContent = titel;
     $('dlgText').textContent = text;
     $('dlgWarn').textContent = warnung || '';
