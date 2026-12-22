@@ -259,7 +259,7 @@
           <select id="matVerp"></select>
         </div>
         <div class="hinweis" id="matVerpHinweis"></div>
-        <label for="matName">Artikel (Bezeichnung / Materialnummer) <span class="pflicht">*</span></label>
+        <label for="matName">Artikel (Bezeichnung / <span id="matNameZusatz">Materialnummer</span>) <span class="pflicht">*</span></label>
         <input id="matName" autocomplete="off" maxlength="80" placeholder="z. B. ADSTIF">
         <div class="hinweis warn versteckt" id="matNameHinweis"></div>
         <div id="matSackBox">
@@ -996,6 +996,7 @@
     S.matTyp = t;
     document.querySelectorAll('#matTyp button').forEach(function (b) { b.classList.toggle('aktiv', b.dataset.t === t); });
     $('matName').placeholder = t === 'Kartonagen' ? 'z. B. Karton 600x400x350' : 'z. B. ADSTIF';
+    $('matNameZusatz').textContent = t === 'Kartonagen' ? 'Größe' : 'Materialnummer';
     zeigen($('matVerpBox'), t === 'Material');
   }
 
