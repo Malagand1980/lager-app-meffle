@@ -267,9 +267,9 @@
           <input id="matSack" inputmode="decimal" autocomplete="off" placeholder="z. B. 25">
         </div>
         <div id="matAnzahlBox">
-          <label for="matAnzahl">Säcke pro Palette</label>
+          <label for="matAnzahl" id="matAnzahlLabel">Säcke pro Palette</label>
           <input id="matAnzahl" inputmode="numeric" autocomplete="off" placeholder="z. B. 54">
-          <div class="hinweis">Eins von beiden genügt, das andere rechnet die App aus.</div>
+          <div class="hinweis" id="matAnzahlHinweis">Eins von beiden genügt, das andere rechnet die App aus.</div>
         </div>
         <div id="matGewichtBox">
           <label for="matGewicht" id="matGewichtLabel">Gewicht der Palette in kg</label>
@@ -1018,7 +1018,7 @@
       $('matSack').value = zahlFeld(m.sackKg);
       $('matAnzahl').value = zahlFeld(m.saecke);
       $('matGewicht').value = zahlFeld(m.gewicht);
-      if (m.saecke) S.matRechnet = 'matGewicht';
+      if (m.saecke && m.verpackung === 'Säcke auf Palette') S.matRechnet = 'matGewicht';
     }
     matPruefen();
   }
@@ -1039,12 +1039,15 @@
 
   function matPruefen() {
     var verp = matVerpackung(), name = $('matName').value.trim();
-    var aufPal = verp === 'Säcke auf Palette', octa = verp === 'Octabin', ohne = verp === 'Kartonagen', einzeln = verp === 'Einzelsäcke';
+    var aufPal = verp === 'Säcke auf Palette', octa = verp === 'Octabin', karton = verp === 'Kartonagen', einzeln = verp === 'Einzelsäcke';
     zeigen($('matSackBox'), aufPal || einzeln);
-    zeigen($('matAnzahlBox'), aufPal);
-    zeigen($('matGewichtBox'), aufPal || octa || ohne);
+    zeigen($('matAnzahlBox'), aufPal || karton);
+    zeigen($('matAnzahlHinweis'), aufPal);
+    zeigen($('matGewichtBox'), aufPal || octa);
+    $('matAnzahlLabel').innerHTML = karton ? 'Stückzahl pro Palette <span class="klein">(freiwillig)</span>' : 'Säcke pro Palette';
+    $('matAnzahl').placeholder = karton ? 'z. B. 500' : 'z. B. 54';
     $('matGewichtLabel').innerHTML = (octa ? 'Gewicht pro Octabin in kg' : 'Gewicht der Palette in kg') + (aufPal ? '' : ' <span class="klein">(freiwillig)</span>');
-    $('matGewicht').placeholder = octa ? 'z. B. 1000' : aufPal ? 'z. B. 1350' : 'z. B. 300';
+    $('matGewicht').placeholder = octa ? 'z. B. 1000' : 'z. B. 1350';
     $('matVerpHinweis').textContent = verp ? 'Gehört auf einen ' + VERPACKUNG[verp].platz + '.' : 'Bitte wählen, dann erscheinen die passenden Felder.';
 
     var doppelt = !S.matAlt && !!name && S.stamm.artikel.some(function (a) { return a.name.toLowerCase() === name.toLowerCase(); });
@@ -1063,7 +1066,10 @@
         fehler = kgSchoen(kg) + ' geteilt durch ' + kgSchoen(sack) + ' ergibt keine ganze Zahl von Säcken. Bitte Sackgewicht oder Palettengewicht prüfen.';
       } else if (hatAnz && !anzahlOk) fehler = 'Säcke pro Palette muss eine ganze Zahl ab 1 sein.';
       else if (sackOk && anzahlOk && gewichtOk) rechnung = Math.round(anz) + ' Säcke × ' + kgSchoen(sack) + ' = ' + kgSchoen(kg) + ' pro Palette';
-    } else if (octa || ohne) {
+    } else if (karton) {
+      anzahlOk = !hatAnz || (anz >= 1 && anz <= 100000 && Math.floor(anz) === anz);
+      if (!anzahlOk) fehler = 'Die Stückzahl muss eine ganze Zahl ab 1 sein.';
+    } else if (octa) {
       gewichtOk = !hatKg || (kg > 0 && kg <= 5000);
       if (!hatKg) rechnung = 'Ohne Gewicht zählt diese Ware später nicht in der Kilo-Summe mit.';
     }
@@ -1086,7 +1092,8 @@
     if (!a.verpackung) return 'Verpackung noch nicht eingetragen';
     if (a.verpackung === 'Einzelsäcke') return 'Einzelsäcke, ' + kgSchoen(a.sackKg) + ' pro Sack';
     if (a.verpackung === 'Säcke auf Palette') return a.saecke + ' Säcke × ' + kgSchoen(a.sackKg) + ' = ' + kgSchoen(a.gewicht) + ' pro Palette';
-    return (a.verpackung === 'Octabin' ? 'Octabin' : 'Palette') + ', ' + (a.gewicht ? kgSchoen(a.gewicht) : 'ohne Gewicht');
+    if (a.verpackung === 'Kartonagen') return a.saecke ? a.saecke.toLocaleString('de-DE') + ' Stück pro Palette' : 'ohne Stückzahl';
+    return 'Octabin, ' + (a.gewicht ? kgSchoen(a.gewicht) : 'ohne Gewicht');
   }
 
   function zeigeMaterial() {
@@ -1111,8 +1118,8 @@
       name: S.user.name, pin: S.user.pin, alt: S.matAlt ? S.matAlt.nr : '',
       material: $('matName').value.trim(), verpackung: verp,
       sackKg: aufPal || verp === 'Einzelsäcke' ? $('matSack').value : '',
-      saecke: aufPal ? $('matAnzahl').value : '',
-      gewicht: verp === 'Einzelsäcke' ? '' : $('matGewicht').value
+      saecke: aufPal || verp === 'Kartonagen' ? $('matAnzahl').value : '',
+      gewicht: aufPal || verp === 'Octabin' ? $('matGewicht').value : ''
     }).then(function (r) {
       meldung('✓ ' + r.text, true);
       matLeeren();
