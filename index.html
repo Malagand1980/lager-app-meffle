@@ -121,6 +121,7 @@
   .such .liste .del { color: #ff8a7a; }
   /* Erweiterungen Dez 2026 */
   .such input { padding-right: 40px; text-overflow: ellipsis; }
+  .such .suche { display: none; }
   .such .liste { position: static; margin-top: 4px; max-height: 240px; overscroll-behavior: contain; }
   .alsWer { font-size: 19px; padding: 10px 12px; margin-bottom: 4px; border-radius: 8px; background: #1d4f7c; color: #fff; text-align: center; }
   .hinweis { font-size: 14px; color: var(--text-muted); margin-top: 5px; }
@@ -542,13 +543,17 @@
   }
 
   // ---------- Suchbares Dropdown ----------
+  /** Handy/Tablet: Antippen öffnet nur die Liste, die Tastatur kommt erst im eigenen Suchfeld darunter. */
+  var TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+
   function suchfeld(rootId, quelle, anzeigen, gewaehlt) {
     var root = $(rootId), inp = root.querySelector('input'), liste = root.querySelector('.liste'), x = root.querySelector('.x');
     var api = { wert: null, offen: false };
+    var suche = TOUCH ? suchzeile() : inp;   // hier wird getippt
     /** Womit das Eingetippte verglichen wird: beim Platz nur die Nummer, ohne die Beschreibung. */
     function kurz(it) { var a = anzeigen(it); return (a.kurz || a.titel).toLowerCase(); }
     function render() {
-      var q = inp.value.trim().toLowerCase();
+      var q = suche.value.trim().toLowerCase();
       var items = quelle().filter(function (it) { return anzeigen(it).text.toLowerCase().indexOf(q) >= 0; });
       liste.innerHTML = items.length ? '' : '<div class="klein">' + esc(api.leerText ? api.leerText(q) : 'Keine Treffer') + '</div>';
       // Bei Plätzen 1 bis 50: "5" soll zuerst Platz 5 zeigen, dann 50, dann erst 15, 25 …
@@ -567,7 +572,7 @@
     }
     function exakt() {
       // Genau eingetippter Name wird übernommen, wenn kein anderer Eintrag damit beginnt
-      var q = inp.value.trim().toLowerCase();
+      var q = suche.value.trim().toLowerCase();
       if (!q) return false;
       var alle = quelle(), gleich = null, andere = 0;
       alle.forEach(function (it) {
@@ -584,21 +589,80 @@
       liste.style.display = 'none';
       x.style.display = it ? 'block' : 'none';
       inp.blur();
+      if (TOUCH) { suche.blur(); suche.ruhe(); }
       gewaehlt(it);
     }
-    inp.addEventListener('focus', function () { if (api.wert) { inp.select(); } render(); });
-    inp.addEventListener('input', function () {
-      // "offen" = etwas eingetippt, aber noch nichts aus der Liste gewählt
-      api.offen = !!inp.value.trim();
-      if (api.wert) { api.wert = null; gewaehlt(null); } else aktualisieren();
-      if (!exakt()) render();
-    });
-    inp.addEventListener('blur', function () {
-      setTimeout(function () {
+    if (!TOUCH) {
+      inp.addEventListener('focus', function () { if (api.wert) { inp.select(); } render(); });
+      inp.addEventListener('input', function () {
+        // "offen" = etwas eingetippt, aber noch nichts aus der Liste gewählt
+        api.offen = !!inp.value.trim();
+        if (api.wert) { api.wert = null; gewaehlt(null); } else aktualisieren();
+        if (!exakt()) render();
+      });
+      inp.addEventListener('blur', function () {
+        setTimeout(function () {
+          liste.style.display = 'none';
+          if (!api.wert && !exakt()) inp.value = '';
+        }, 150);
+      });
+    }
+    function suchzeile() {
+      var s = document.createElement('input');
+      s.className = 'suche';
+      s.autocomplete = 'off';
+      s.placeholder = 'Suchen …';
+      inp.readOnly = true;   // ohne Tastatur antippbar
+      root.insertBefore(s, liste);
+      /** Zurück zum normalen Feld, ohne Suche. */
+      s.ruhe = function () {
+        s.value = '';
+        s.style.display = 'none';
+        inp.style.display = '';
+        inp.placeholder = 'Antippen und auswählen';
+      };
+      s.ruhe();
+
+      function istOffen() { return liste.style.display === 'block'; }
+      function schliessen() {
+        if (!istOffen() || exakt()) return;
+        s.blur();
+        s.ruhe();
         liste.style.display = 'none';
-        if (!api.wert && !exakt()) inp.value = '';
-      }, 150);
-    });
+      }
+      /** Liste zwischen Kopfzeile und Tastatur (oder unterem Rand) einpassen. */
+      function einpassen() {
+        if (!istOffen()) return;
+        var vv = window.visualViewport, hoehe = vv ? vv.height : window.innerHeight;
+        var kopf = document.querySelector('header').getBoundingClientRect().bottom + 8;
+        var oben = inp.style.display === 'none' ? s : inp;
+        var drueber = liste.getBoundingClientRect().top - oben.getBoundingClientRect().top;
+        liste.style.maxHeight = Math.max(120, Math.min(240, hoehe - kopf - drueber - 8)) + 'px';
+        var y = oben.getBoundingClientRect().top;
+        if (y < kopf || liste.getBoundingClientRect().bottom > hoehe) window.scrollBy(0, y - kopf);
+      }
+      inp.addEventListener('click', function () {
+        if (istOffen()) {
+          // Zweites Antippen: Suchfeld an derselben Stelle, jetzt mit Tastatur
+          s.style.display = 'block';
+          inp.style.display = 'none';
+          s.focus();
+          return;
+        }
+        inp.placeholder = 'Zum Suchen nochmal antippen';
+        render();
+        liste.scrollTop = 0;
+        setTimeout(einpassen, 200);   // erst wenn eine andere offene Liste zugeklappt ist
+      });
+      s.addEventListener('focus', function () { setTimeout(einpassen, 350); });
+      s.addEventListener('input', function () { if (!exakt()) render(); });
+      if (window.visualViewport) window.visualViewport.addEventListener('resize', einpassen);
+      // Tippen daneben schließt; beim Scrollen kommt kein pointerup
+      document.addEventListener('pointerup', function (e) {
+        if (istOffen() && !root.contains(e.target)) setTimeout(schliessen, 150);
+      });
+      return s;
+    }
     x.addEventListener('click', function () { waehle(null); });
     api.setzen = waehle;
     api.neuZeigen = function () { if (api.wert) waehle(api.wert); };
