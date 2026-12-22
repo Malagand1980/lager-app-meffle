@@ -260,7 +260,7 @@
         </div>
         <div class="hinweis" id="matVerpHinweis"></div>
         <label for="matName">Artikel (Bezeichnung / Materialnummer) <span class="pflicht">*</span></label>
-        <input id="matName" autocomplete="off" maxlength="80" placeholder="z. B. Terluran GP35 rot">
+        <input id="matName" autocomplete="off" maxlength="80" placeholder="z. B. ADSTIF">
         <div class="hinweis warn versteckt" id="matNameHinweis"></div>
         <div id="matSackBox">
           <label for="matSack">Sackgewicht in kg <span class="pflicht">*</span></label>
@@ -453,7 +453,7 @@
         sackKg: sackKg || 0, saecke: saecke || 0, gewicht: gewicht || 0 };
     }
     var artikel = [
-      material('Adstif', 'Säcke auf Palette', 25, 54, 1350),
+      material('ADSTIF', 'Säcke auf Palette', 25, 54, 1350),
       material('Terluran schwarz', 'Säcke auf Palette', 25, 40, 1000),
       material('Beispiel Octabin', 'Octabin', 0, 0, 1000),
       material('Karton 600x400x350', 'Kartonagen'),
@@ -467,8 +467,8 @@
         menge: menge, einheit: einheit, verw: verw || '', kg: kg || '', stornoVon: '', stornoAm: '', stornoZu: '' });
       return b[b.length - 1];
     }
-    neu('Stanley', 'Anfangsbestand', '1', 'Adstif', 30, 'Palette');
-    neu('Stanley', 'Auslagern', '1', 'Adstif', 2, 'Palette', 'Maschine 25');
+    neu('Stanley', 'Anfangsbestand', '1', 'ADSTIF', 30, 'Palette');
+    neu('Stanley', 'Auslagern', '1', 'ADSTIF', 2, 'Palette', 'Maschine 25');
     neu('Ufuk', 'Einlagern', '2', 'Terluran schwarz', 4, 'Palette');
     neu('Ufuk', 'Einlagern', 'B1', 'Karton 600x400x350', 11, 'Palette');
     neu('Ufuk', 'Einlagern', 'R1', 'PP schwarz 9005', 6, 'Sack');
@@ -606,7 +606,7 @@
 
   function artikelPasst(a) { return !S.platz || a.lager === S.platz.lager; }
 
-  /** Kurztext, womit ein Platz belegt ist, z. B. "28 Paletten Adstif" oder "frei". */
+  /** Kurztext, womit ein Platz belegt ist, z. B. "28 Paletten ADSTIF" oder "frei". */
   function belegtText(code) {
     var l = S.bestand.filter(function (b) { return b.platz === code; });
     if (!l.length) return 'frei';
@@ -995,7 +995,7 @@
   function matTypSetzen(t) {
     S.matTyp = t;
     document.querySelectorAll('#matTyp button').forEach(function (b) { b.classList.toggle('aktiv', b.dataset.t === t); });
-    $('matName').placeholder = t === 'Kartonagen' ? 'z. B. Karton 600x400x350' : 'z. B. Terluran GP35 rot';
+    $('matName').placeholder = t === 'Kartonagen' ? 'z. B. Karton 600x400x350' : 'z. B. ADSTIF';
     zeigen($('matVerpBox'), t === 'Material');
   }
 
