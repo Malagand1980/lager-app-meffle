@@ -430,6 +430,31 @@
     if (dlgFertig) { var f = dlgFertig; dlgFertig = null; f(ja); }
   }
 
+  // ---------- Zurücktaste am Handy ----------
+  // Der Browser meldet die Zurücktaste an den "CloseWatcher". Er gilt nur für einen Druck, danach kommt ein neuer.
+  // Bewusst ohne Einträge im Verlauf (history), sonst darf sich die App nicht mehr selbst schließen.
+  var waechter = null;
+  function waechterAn() {
+    if (waechter || !TOUCH || !window.CloseWatcher) return;
+    waechter = new CloseWatcher();
+    waechter.onclose = function () { waechter = null; waechterAn(); zurueck(); };
+  }
+  function zurueck() {
+    if (dlgFertig) { dialogZu(false); return; }
+    if ([feldPlatz, feldArtikel].some(function (f) { return f && f.zurueck(); })) return;
+    var a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !a.readOnly) { a.blur(); return; }   // Tastatur zu
+    dialog('App schließen?', 'Möchtest du die App wirklich schließen?', '', 'Schließen', 'aus').then(function (ja) {
+      if (!ja) return;
+      window.close();
+      // Falls der Browser das Schließen nicht erlaubt: nächster Druck auf Zurück geht ohne Nachfrage durch
+      setTimeout(function () {
+        if (waechter) { waechter.destroy(); waechter = null; }
+        meldung('Zum Schließen jetzt noch einmal die Zurücktaste drücken.', true);
+      }, 400);
+    });
+  }
+
   // ---------- Verpackungsarten (Reihenfolge = Auswahlliste) ----------
   var VERPACKUNG = {
     'Säcke auf Palette': { lager: 'Lager', einheit: 'Palette', platz: 'Materialplatz', beispiel: 'z. B. ADSTIF' },
@@ -615,6 +640,8 @@
         inp.placeholder = 'Antippen und auswählen';
       };
       s.ruhe();
+      /** Zurücktaste: offene Liste schließen; true, wenn es etwas zu schließen gab. */
+      api.zurueck = function () { var war = istOffen(); schliessen(); return war; };
 
       function istOffen() { return liste.style.display === 'block'; }
       function schliessen() {
@@ -1333,6 +1360,8 @@
     });
     $('dlgOk').addEventListener('click', function () { dialogZu(true); });
     $('dlgAb').addEventListener('click', function () { dialogZu(false); });
+    waechterAn();
+    document.addEventListener('pointerup', waechterAn);
     $('minus').addEventListener('click', function () { $('menge').value = Math.max(1, (parseInt($('menge').value, 10) || 1) - 1); aktualisieren(); });
     $('plus').addEventListener('click', function () { $('menge').value = Math.max(0, parseInt($('menge').value, 10) || 0) + 1; aktualisieren(); });
     $('menge').addEventListener('input', aktualisieren);
