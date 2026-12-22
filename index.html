@@ -126,7 +126,11 @@
   .hinweis { font-size: 14px; color: var(--text-muted); margin-top: 5px; }
   .hinweis.warn { color: #ffb4a8; font-weight: 600; }
   /* Tipp auf grauen Knopf geht an den Bereich dahinter, damit die App zeigen kann, was fehlt */
-  #tab-buchen .gross:disabled, #btnNeu:disabled { pointer-events: none; }
+  #tab-buchen .gross:disabled, #btnMat:disabled, #btnOrt:disabled { pointer-events: none; }
+  /* Reiter: mit Material und Lagerort sind es bis zu fünf, die müssen auf schmale Handys passen */
+  .tabs { gap: 5px; }
+  .tabs button { flex: 1 1 auto; padding: 12px 3px; font-size: min(15px, 3.7vw); }
+  .rechnung { background: #2b353b; border-radius: 8px; padding: 10px 12px; margin-top: 12px; font-size: 16px; font-weight: 600; }
   .pflicht { color: #ffb4a8; }
   .maske { display: flex; align-items: center; gap: 10px; }
   .maske span { font-size: 18px; font-weight: 700; color: var(--text-white); }
@@ -185,14 +189,15 @@
       <button data-tab="buchen" class="aktiv">Buchen</button>
       <button data-tab="bestand">Bestand</button>
       <button data-tab="verlauf">Verlauf</button>
-      <button data-tab="neu" class="versteckt" id="tabNeu">Neu</button>
+      <button data-tab="material" class="versteckt" id="tabMaterial">Material</button>
+      <button data-tab="lagerort" class="versteckt" id="tabLagerort">Lagerort</button>
     </div>
 
     <div id="tab-buchen">
       <div class="karte">
         <div class="alsWer">Du buchst als <b id="alsName"></b></div>
         <label>Lagerplatz</label>
-        <div class="such" id="suchPlatz"><input placeholder="Lagerplatz suchen, z. B. A1" autocomplete="off"><button class="x" type="button">×</button><div class="liste"></div></div>
+        <div class="such" id="suchPlatz"><input placeholder="Lagerplatz suchen, z. B. 1, B1 oder R1" autocomplete="off"><button class="x" type="button">×</button><div class="liste"></div></div>
         <div class="hinweis" id="hinPlatz">Bitte aus der Liste wählen</div>
 
         <label>Artikel</label>
@@ -244,26 +249,60 @@
       </div>
     </div>
 
-    <div id="tab-neu" class="versteckt">
+    <div id="tab-material" class="versteckt">
       <div class="karte">
-        <label for="neuTyp">Was möchtest du anlegen?</label>
-        <select id="neuTyp"><option value="Artikel">Artikel / Material</option><option value="Lagerplatz">Lagerplatz</option></select>
-        <label for="neuCode" id="neuCodeLabel">Artikel (Bezeichnung / Materialnummer) <span class="pflicht">*</span></label>
-        <input id="neuCode" autocomplete="off" placeholder="z. B. Terluran GP35 rot">
-        <div id="neuBezBox" class="versteckt">
-          <label for="neuBez">Bezeichnung <span class="pflicht">*</span></label>
-          <input id="neuBez" autocomplete="off" placeholder="z. B. Außen 4">
+        <h2 style="margin:0" id="matTitel">Material anlegen</h2>
+        <label for="matName">Material (Bezeichnung / Materialnummer) <span class="pflicht">*</span></label>
+        <input id="matName" autocomplete="off" maxlength="80" placeholder="z. B. Terluran GP35 rot">
+        <div class="hinweis warn versteckt" id="matNameHinweis"></div>
+        <label for="matVerp">Verpackung <span class="pflicht">*</span></label>
+        <select id="matVerp"></select>
+        <div class="hinweis" id="matVerpHinweis"></div>
+        <div id="matSackBox">
+          <label for="matSack">Sackgewicht in kg <span class="pflicht">*</span></label>
+          <input id="matSack" inputmode="decimal" autocomplete="off" placeholder="z. B. 25">
         </div>
-        <label for="neuLager">Gebinde</label>
-        <select id="neuLager"><option value="Lager">Palettenware</option><option value="Farbenlager">Einzelsäcke</option></select>
-        <div id="neuSackBox" class="versteckt">
-          <label for="neuSack">Sackgewicht in kg <span class="pflicht">*</span></label>
-          <input id="neuSack" inputmode="decimal" autocomplete="off" value="25" placeholder="z. B. 25">
+        <div id="matAnzahlBox">
+          <label for="matAnzahl">Säcke pro Palette</label>
+          <input id="matAnzahl" inputmode="numeric" autocomplete="off" placeholder="z. B. 54">
+          <div class="hinweis">Eins von beiden genügt, das andere rechnet die App aus.</div>
         </div>
-        <div class="hinweis warn versteckt" id="neuHinweis"></div>
+        <div id="matGewichtBox">
+          <label for="matGewicht" id="matGewichtLabel">Gewicht der Palette in kg</label>
+          <input id="matGewicht" inputmode="decimal" autocomplete="off" placeholder="z. B. 1350">
+        </div>
+        <div class="rechnung versteckt" id="matRechnung"></div>
+        <div class="hinweis warn versteckt" id="matHinweis"></div>
+        <button class="gross primär" id="btnMat" disabled>Anlegen</button>
+        <button class="zweit versteckt" id="matAbbruch" type="button">Abbrechen, doch nicht ändern</button>
         <p class="klein"><span class="pflicht">*</span> Pflichtfeld</p>
-        <button class="gross primär" id="btnNeu" disabled>Anlegen</button>
-        <p class="klein">Neue Einträge stehen sofort in den Auswahllisten. Ändern oder deaktivieren geht in der Tabelle (Spalte „Aktiv“ auf „nein“).</p>
+      </div>
+      <div class="karte">
+        <h2 style="margin:0 0 10px">Vorhandenes Material</h2>
+        <div class="such"><input id="matSuche" placeholder="Material suchen" autocomplete="off"></div>
+        <div id="matListe" style="margin-top:10px"></div>
+      </div>
+    </div>
+
+    <div id="tab-lagerort" class="versteckt">
+      <div class="karte">
+        <h2 style="margin:0" id="ortTitel">Lagerort anlegen</h2>
+        <label for="ortCode">Lagerplatz <span class="pflicht">*</span></label>
+        <input id="ortCode" autocomplete="off" maxlength="80" placeholder="z. B. 6">
+        <div class="hinweis warn versteckt" id="ortHinweis"></div>
+        <label for="ortBez">Beschreibung <span class="klein">(freiwillig)</span></label>
+        <input id="ortBez" autocomplete="off" maxlength="80" placeholder="z. B. Moser innen">
+        <div class="hinweis" id="ortVorschau">Steht später in Klammern hinter dem Platz.</div>
+        <label for="ortArt">Was wird dort gelagert?</label>
+        <select id="ortArt"><option value="Lager">Material auf Paletten und Octabins</option><option value="Verpackung">Verpackung, z. B. Kartons</option><option value="Farbenlager">Einzelsäcke</option></select>
+        <button class="gross primär" id="btnOrt" disabled>Anlegen</button>
+        <button class="zweit versteckt" id="ortAbbruch" type="button">Abbrechen, doch nicht ändern</button>
+        <p class="klein"><span class="pflicht">*</span> Pflichtfeld. Deaktivieren geht in der Tabelle (Spalte „Aktiv“ auf „nein“).</p>
+      </div>
+      <div class="karte">
+        <h2 style="margin:0 0 10px">Vorhandene Lagerorte</h2>
+        <div class="such"><input id="ortSuche" placeholder="Platz oder Beschreibung suchen" autocomplete="off"></div>
+        <div id="ortListe" style="margin-top:10px"></div>
       </div>
     </div>
   </section>
@@ -329,15 +368,21 @@
   }
 
   // ---------- Zustand ----------
-  var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', neuVersuch: false, artikelZuerst: false };
+  var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false };
   var SPEICHER = 'lagerMeffle.v1';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
-    return e === 'Palette' ? 'Paletten' : e === 'Anbruchsack' ? 'Anbruchsäcke' : e;
+    return e === 'Palette' ? 'Paletten' : e === 'Octabin' ? 'Octabins' : e === 'Anbruchsack' ? 'Anbruchsäcke' : e;
   }
   function kgText(k) { return String(k).replace('.', ',') + ' kg'; }
-  function zahl(v) { return Number(String(v == null ? '' : v).trim().replace(',', '.')); }
+  /** Zahl lesen: "12,5", "12.5" und mit Tausenderpunkt "1.350" oder "1.350,5". */
+  function zahl(v) {
+    var t = String(v == null ? '' : v).trim();
+    if (/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '');
+    return Number(t.replace(',', '.'));
+  }
+  function kgSchoen(k) { return Number(k).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' kg'; }
   function $(id) { return document.getElementById(id); }
   function zeigen(el, ja) { el.classList.toggle('versteckt', !ja); }
   function esc(s) {
@@ -384,18 +429,31 @@
     if (dlgFertig) { var f = dlgFertig; dlgFertig = null; f(ja); }
   }
 
+  // ---------- Verpackungsarten (Reihenfolge = Auswahlliste) ----------
+  var VERPACKUNG = {
+    'Säcke auf Palette': { lager: 'Lager', einheit: 'Palette', platz: 'Materialplatz' },
+    'Octabin': { lager: 'Lager', einheit: 'Octabin', platz: 'Materialplatz' },
+    'Palette ohne Säcke': { lager: 'Verpackung', einheit: 'Palette', platz: 'Verpackungsplatz' },
+    'Einzelsäcke': { lager: 'Farbenlager', einheit: 'Sack', platz: 'Regalplatz' }
+  };
+
   // ---------- Demo-Modus: Beispieldaten nur im Speicher dieses Handys ----------
   var DEMO = (function () {
     var plaetze = [
-      { code: 'A1', name: 'Moser Außen', lager: 'Lager' }, { code: 'A2', name: 'Moser Außen', lager: 'Lager' },
-      { code: 'A3', name: 'Moser Außen', lager: 'Lager' }, { code: 'B1', name: 'Moser innen', lager: 'Lager' },
-      { code: 'D1', name: 'Regale bei Silos', lager: 'Farbenlager' }, { code: 'D2', name: 'Regale bei Silos', lager: 'Farbenlager' }
+      { code: 'B1', name: 'Verpackung', lager: 'Verpackung' }, { code: 'B2', name: 'Verpackung', lager: 'Verpackung' },
+      { code: 'R1', name: 'Regale bei Silos', lager: 'Farbenlager' }, { code: 'R2', name: 'Regale bei Silos', lager: 'Farbenlager' }
     ];
+    for (var i = 50; i >= 1; i--) plaetze.unshift({ code: String(i), name: '', lager: 'Lager' });
+    function material(name, verp, sackKg, saecke, gewicht) {
+      return { nr: name, name: name, lager: VERPACKUNG[verp].lager, einheit: VERPACKUNG[verp].einheit, verpackung: verp,
+        sackKg: sackKg || 0, saecke: saecke || 0, gewicht: gewicht || 0 };
+    }
     var artikel = [
-      { nr: 'Adstif', name: 'Adstif', lager: 'Lager', einheit: 'Palette', sackKg: 0 },
-      { nr: 'Terluran schwarz', name: 'Terluran schwarz', lager: 'Lager', einheit: 'Palette', sackKg: 0 },
-      { nr: 'Tatren', name: 'Tatren', lager: 'Lager', einheit: 'Palette', sackKg: 0 },
-      { nr: 'PP schwarz 9005', name: 'PP schwarz 9005', lager: 'Farbenlager', einheit: 'Sack', sackKg: 25 }
+      material('Adstif', 'Säcke auf Palette', 25, 54, 1350),
+      material('Terluran schwarz', 'Säcke auf Palette', 25, 40, 1000),
+      material('Beispiel Octabin', 'Octabin', 0, 0, 1000),
+      material('Karton 600x400x350', 'Palette ohne Säcke'),
+      material('PP schwarz 9005', 'Einzelsäcke', 25)
     ];
     var b = [];
     function jetzt() { var d = new Date(); return d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE').slice(0, 8); }
@@ -405,11 +463,12 @@
         menge: menge, einheit: einheit, verw: verw || '', kg: kg || '', stornoVon: '', stornoAm: '', stornoZu: '' });
       return b[b.length - 1];
     }
-    neu('Stanley', 'Anfangsbestand', 'A1', 'Adstif', 30, 'Palette');
-    neu('Stanley', 'Auslagern', 'A1', 'Adstif', 2, 'Palette', 'Maschine 25');
-    neu('Ufuk', 'Einlagern', 'A2', 'Terluran schwarz', 4, 'Palette');
-    neu('Ufuk', 'Einlagern', 'D1', 'PP schwarz 9005', 6, 'Sack');
-    neu('Ufuk', 'Einlagern', 'D1', 'PP schwarz 9005', 1, 'Anbruchsack', '', 12.5);
+    neu('Stanley', 'Anfangsbestand', '1', 'Adstif', 30, 'Palette');
+    neu('Stanley', 'Auslagern', '1', 'Adstif', 2, 'Palette', 'Maschine 25');
+    neu('Ufuk', 'Einlagern', '2', 'Terluran schwarz', 4, 'Palette');
+    neu('Ufuk', 'Einlagern', 'B1', 'Karton 600x400x350', 11, 'Palette');
+    neu('Ufuk', 'Einlagern', 'R1', 'PP schwarz 9005', 6, 'Sack');
+    neu('Ufuk', 'Einlagern', 'R1', 'PP schwarz 9005', 1, 'Anbruchsack', '', 12.5);
     function key(r) { return r.platz + '|' + r.nr + '|' + (r.einheit === 'Anbruchsack' ? 'anbruch|' + r.kg : 'voll|'); }
     function map() {
       var m = {};
@@ -418,8 +477,8 @@
     }
     function art(nr) { return artikel.filter(function (a) { return a.nr === nr; })[0]; }
     return {
-      getStammdaten: function () { return { plaetze: plaetze.slice(), artikel: artikel.slice(), mitarbeiter: ['Demo'] }; },
-      login: function () { return { name: 'Demo', darfAnfangsbestand: true, darfStammdaten: true, darfEinlagern: true, darfAuslagern: true, admin: true }; },
+      getStammdaten: function () { return { plaetze: plaetze.map(function (p) { return { code: p.code, name: p.name, lager: p.lager }; }), artikel: artikel.slice(), mitarbeiter: ['Demo'] }; },
+      login: function () { return { name: 'Demo', darfAnfangsbestand: true, darfStammdaten: true, darfMaterial: true, darfEinlagern: true, darfAuslagern: true, admin: true }; },
       getVerwendungen: function () { return ['Maschine 25', 'Maschine 12', 'Mischerei']; },
       getBestand: function () {
         var m = map(), l = {};
@@ -452,22 +511,44 @@
         return { ok: true, text: 'Storniert (Demo, nicht gespeichert)' };
       },
       anlegen: function (d) {
-        if (d.typ === 'Artikel') artikel.push({ nr: d.code, name: d.code, lager: d.lager, einheit: d.lager === 'Farbenlager' ? 'Sack' : 'Palette', sackKg: d.lager === 'Farbenlager' ? (zahl(d.sackKg) || 25) : 0 });
-        else plaetze.push({ code: d.code, name: d.bezeichnung, lager: d.lager });
-        return { ok: true, text: d.code + ' angelegt (Demo, nicht gespeichert)' };
+        var da = plaetze.filter(function (p) { return p.code === d.alt; })[0];
+        if (da) da.name = d.bezeichnung; else plaetze.push({ code: d.code, name: d.bezeichnung, lager: d.lager });
+        return { ok: true, text: 'Lagerplatz ' + d.code + (da ? ' geändert' : ' angelegt') + ' (Demo, nicht gespeichert)' };
+      },
+      materialSpeichern: function (d) {
+        var alt = d.alt ? art(d.alt) : null, m = map();
+        var neuM = material(d.alt || d.material, d.verpackung, zahl(d.sackKg), zahl(d.saecke), zahl(d.gewicht));
+        if (alt && alt.verpackung !== neuM.verpackung && Object.keys(m).some(function (k) { return m[k] > 0 && k.split('|')[1] === alt.nr; })) {
+          throw new Error('Von ' + alt.nr + ' liegt noch Bestand im Lager. Die Verpackung lässt sich erst ändern, wenn er ausgelagert ist.');
+        }
+        if (alt) artikel[artikel.indexOf(alt)] = neuM; else artikel.push(neuM);
+        return { ok: true, text: neuM.name + (alt ? ' geändert' : ' angelegt') + ' (Demo, nicht gespeichert)' };
       }
     };
   })();
+
+  /** Platz mit Beschreibung in Klammern, z. B. "1 (Moser innen)", ohne Beschreibung nur "1". */
+  function mitName(p) { return p.code + (p.name ? ' (' + p.name + ')' : ''); }
+  function platzText(code) {
+    var p = S.stamm.plaetze.filter(function (x) { return x.code === code; })[0];
+    return p ? mitName(p) : code;
+  }
 
   // ---------- Suchbares Dropdown ----------
   function suchfeld(rootId, quelle, anzeigen, gewaehlt) {
     var root = $(rootId), inp = root.querySelector('input'), liste = root.querySelector('.liste'), x = root.querySelector('.x');
     var api = { wert: null, offen: false };
+    /** Womit das Eingetippte verglichen wird: beim Platz nur die Nummer, ohne die Beschreibung. */
+    function kurz(it) { var a = anzeigen(it); return (a.kurz || a.titel).toLowerCase(); }
     function render() {
       var q = inp.value.trim().toLowerCase();
       var items = quelle().filter(function (it) { return anzeigen(it).text.toLowerCase().indexOf(q) >= 0; });
       liste.innerHTML = items.length ? '' : '<div class="klein">' + esc(api.leerText ? api.leerText(q) : 'Keine Treffer') + '</div>';
-      items.slice(0, 60).forEach(function (it) {
+      // Bei Plätzen 1 bis 50: "5" soll zuerst Platz 5 zeigen, dann 50, dann erst 15, 25 …
+      function rang(it) { var t = kurz(it); return !q || t === q ? 0 : t.indexOf(q) === 0 ? 1 : 2; }
+      items = items.map(function (it, i) { return { it: it, r: rang(it), i: i }; })
+        .sort(function (a, b) { return a.r - b.r || a.i - b.i; }).map(function (x) { return x.it; });
+      items.slice(0, 300).forEach(function (it) {
         var a = anzeigen(it), d = document.createElement('div');
         d.innerHTML = '<b>' + esc(a.titel) + '</b> <small>' + esc(a.sub) + '</small>';
         // Antippen wählt aus, Scrollen nicht: mousedown nur abfangen, gewählt wird erst beim Klick
@@ -483,7 +564,7 @@
       if (!q) return false;
       var alle = quelle(), gleich = null, andere = 0;
       alle.forEach(function (it) {
-        var t = anzeigen(it).titel.toLowerCase();
+        var t = kurz(it);
         if (t === q) gleich = it; else if (t.indexOf(q) === 0) andere++;
       });
       if (gleich && !andere) { waehle(gleich); return true; }
@@ -554,11 +635,10 @@
           // z. B. "D1 – PP schwarz 9005 (12 Säcke)"
           var bt = bestandText(eintragVon(p.code, S.artikel.nr), S.artikel.einheit);
           var sub = S.artikel.name + ' (' + bt + ')';
-          return { titel: p.code, sub: sub, text: p.code + ' – ' + sub + ' ' + p.name };
+          return { titel: mitName(p), kurz: p.code, sub: sub, text: mitName(p) + ' – ' + sub };
         }
         var bel = belegtText(p.code);
-        var sub = p.name + (bel === 'frei' ? ' – frei' : ' (' + bel + ')');
-        return { titel: p.code, sub: sub, text: p.code + ' ' + p.name + ' ' + bel };
+        return { titel: mitName(p), kurz: p.code, sub: bel, text: mitName(p) + ' ' + bel };
       },
       function (p) {
         S.platz = p;
@@ -694,7 +774,7 @@
     chips.innerHTML = '';
     if (bereit) {
       var e = eintragVon(S.platz.code, S.artikel.nr);
-      info.textContent = 'Aktuell auf ' + S.platz.code + ': ' + bestandText(e, S.artikel.einheit) + ' ' + S.artikel.name;
+      info.textContent = 'Aktuell auf ' + mitName(S.platz) + ': ' + bestandText(e, S.artikel.einheit) + ' ' + S.artikel.name;
       zeigen(info, true);
       if (S.anbruch) {
         $('kgLabel').textContent = e.anbruch.length
@@ -758,15 +838,15 @@
     var titel, text, warn = '', okKlasse = { Einlagern: 'ein', Auslagern: 'aus', Anfangsbestand: 'anf' }[aktion];
     if (aktion === 'Auslagern') {
       titel = 'Auslagern bestätigen';
-      text = 'Auslagern: ' + was + ' ' + S.artikel.name + ' von ' + S.platz.code + '. Bestand ' + vorh + ' → ' + (vorh - menge) + '.' + (verw ? ' Wofür: ' + verw + '.' : '');
+      text = 'Auslagern: ' + was + ' ' + S.artikel.name + ' von ' + mitName(S.platz) + '. Bestand ' + vorh + ' → ' + (vorh - menge) + '.' + (verw ? ' Wofür: ' + verw + '.' : '');
     } else if (aktion === 'Einlagern') {
       titel = 'Einlagern bestätigen';
-      text = 'Einlagern: ' + was + ' ' + S.artikel.name + ' auf ' + S.platz.code + '. Bestand ' + vorh + ' → ' + (vorh + menge) + '.';
+      text = 'Einlagern: ' + was + ' ' + S.artikel.name + ' auf ' + mitName(S.platz) + '. Bestand ' + vorh + ' → ' + (vorh + menge) + '.';
       var fremd = S.bestand.filter(function (b) { return b.platz === S.platz.code && b.nr !== S.artikel.nr; });
       if (fremd.length) warn = 'Achtung: ' + S.platz.code + ' ist schon belegt mit ' + belegtText(S.platz.code) + '. Trotzdem ' + S.artikel.name + ' dazu einlagern?';
     } else {
       titel = 'Anfangsbestand setzen';
-      text = 'Bestand ' + S.artikel.name + ' auf ' + S.platz.code + ' wird auf genau ' + was + ' gesetzt. Bisher: ' + vorh + '.';
+      text = 'Bestand ' + S.artikel.name + ' auf ' + mitName(S.platz) + ' wird auf genau ' + was + ' gesetzt. Bisher: ' + vorh + '.';
       warn = 'Achtung: Der Bestand wird absolut gesetzt. Die bisherige Menge auf diesem Platz für diesen Artikel wird dabei ersetzt, nicht dazugezählt.';
     }
     dialog(titel, text, warn, 'Bestätigen', okKlasse).then(function (ja) {
@@ -815,9 +895,11 @@
 
   function zeigeTab(name) {
     document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('aktiv', x.dataset.tab === name); });
-    ['buchen', 'bestand', 'verlauf', 'neu'].forEach(function (t) { zeigen($('tab-' + t), t === name); });
+    ['buchen', 'bestand', 'verlauf', 'material', 'lagerort'].forEach(function (t) { zeigen($('tab-' + t), t === name); });
     if (name === 'bestand') ladeBestand().catch(function (e) { meldung(e.message, false); });
     if (name === 'verlauf') ladeVerlauf();
+    if (name === 'material') { matLeeren(); zeigeMaterial(); }
+    if (name === 'lagerort') { ortLeeren(); zeigeOrte(); }
     window.scrollTo(0, 0);
   }
 
@@ -837,7 +919,7 @@
       var zeilen = alle.filter(function (b) { return kopf || (b.nr + ' ' + b.name).toLowerCase().indexOf(q) >= 0; });
       if (!kopf && !zeilen.length) return;
       treffer++;
-      html += '<tr class="gruppe tippbar" data-platz="' + esc(p.code) + '"><td colspan="2">' + esc(p.code) + (p.name ? ' – ' + esc(p.name) : '') + '</td></tr>';
+      html += '<tr class="gruppe tippbar" data-platz="' + esc(p.code) + '"><td colspan="2">' + esc(mitName(p)) + '</td></tr>';
       if (!zeilen.length) {
         html += '<tr class="tippbar" data-platz="' + esc(p.code) + '"><td class="klein" colspan="2">frei, nichts eingelagert</td></tr>';
         return;
@@ -877,7 +959,7 @@
         return '<tr class="' + (r.stornoVon ? 'storniert' : '') + '"><td><b style="color:' + (farbe[r.aktion] || '#fff') + '">' + esc(r.aktion) + '</b> ' +
           esc(mengeTxt) + ' ' + esc(einh(m, r.einheit)) + (r.kg ? ' ' + esc(kgText(r.kg)) : '') + ' ' + esc(r.name) +
           (r.verw ? ' <span class="klein">für ' + esc(r.verw) + '</span>' : '') +
-          '<br><span class="klein">' + esc(r.platz) + ' · ' + esc(r.wer) + ' · ' + esc(r.zeit) + '</span>' +
+          '<br><span class="klein">' + esc(platzText(r.platz)) + ' · ' + esc(r.wer) + ' · ' + esc(r.zeit) + '</span>' +
           (r.stornoVon ? '<br><span class="stornoTag">storniert von ' + esc(r.stornoVon) + ' am ' + esc(r.stornoAm) + '</span>' : '') +
           (r.aktion === 'Storno' && r.stornoZu ? '<br><span class="klein">Gegenbuchung</span>' : '') +
           '</td><td class="zahl">' + (darf ? '<button type="button" class="stornoBtn" data-i="' + i + '">Stornieren</button>' : '') + '</td></tr>';
@@ -899,35 +981,191 @@
       });
   }
 
-  // ---------- Neu anlegen ----------
-  /** Felder unter "Neu" leeren und rote Markierungen zurücksetzen. */
-  function neuLeeren() {
-    $('neuCode').value = ''; $('neuBez').value = ''; $('neuSack').value = '25';
-    ['neuCode', 'neuBez', 'neuSack'].forEach(function (id) { delete $(id).dataset.beruehrt; });
-    S.neuVersuch = false;
+  // ---------- Material anlegen und ändern ----------
+  function rotAb(id, versuch) { return versuch || $(id).dataset.beruehrt === '1'; }
+  function felderLeeren(ids) { ids.forEach(function (id) { $(id).value = ''; delete $(id).dataset.beruehrt; }); }
+  function zahlFeld(n) { return n ? String(Math.round(n * 100) / 100).replace('.', ',') : ''; }
+
+  /** Formular leeren; mit Material m zum Ändern füllen. */
+  function matLeeren(m) {
+    felderLeeren(['matName', 'matSack', 'matAnzahl', 'matGewicht']);
+    S.matVersuch = false;
+    S.matAlt = m || null;
+    S.matRechnet = '';   // welches Feld die App ausrechnet: 'matAnzahl', 'matGewicht' oder keins
+    $('matTitel').textContent = m ? 'Material ändern' : 'Material anlegen';
+    $('matName').readOnly = !!m;
+    $('btnMat').textContent = m ? 'Änderung speichern' : 'Anlegen';
+    zeigen($('matAbbruch'), !!m);
+    $('matVerp').value = '';
+    if (m) {
+      $('matName').value = m.name;
+      $('matVerp').value = m.verpackung || '';
+      $('matSack').value = zahlFeld(m.sackKg);
+      $('matAnzahl').value = zahlFeld(m.saecke);
+      $('matGewicht').value = zahlFeld(m.gewicht);
+      if (m.saecke) S.matRechnet = 'matGewicht';
+    }
+    matPruefen();
   }
 
-  function neuPruefen() {
-    var art = $('neuTyp').value === 'Artikel';
-    var code = $('neuCode').value.trim(), bez = $('neuBez').value.trim();
-    var farben = $('neuLager').value === 'Farbenlager';
-    zeigen($('neuSackBox'), art && farben);
-    var doppelt = false;
-    if (code) {
-      var k = code.toLowerCase();
-      doppelt = art
-        ? S.stamm.artikel.some(function (a) { return a.name.toLowerCase() === k; })
-        : S.stamm.plaetze.some(function (p) { return p.code.toLowerCase() === k; });
+  /** Säcke pro Palette und Palettengewicht: das zuletzt nicht getippte Feld ausrechnen. */
+  function matRechnen() {
+    if ($('matVerp').value !== 'Säcke auf Palette' || !S.matRechnet) return;
+    var sack = zahl($('matSack').value), wert = '';
+    if (S.matRechnet === 'matGewicht') {
+      var n = zahl($('matAnzahl').value);
+      if (sack > 0 && n > 0) wert = zahlFeld(sack * n);
+    } else {
+      var kg = zahl($('matGewicht').value);
+      if (sack > 0 && kg > 0) wert = zahlFeld(kg / sack);
     }
-    $('neuHinweis').textContent = doppelt ? code + ' gibt es schon' : '';
-    zeigen($('neuHinweis'), doppelt);
-    var kgOkNeu = !(art && farben) || zahl($('neuSack').value) > 0;
-    // Rot erst, wenn das Feld schon mal bearbeitet wurde oder jemand auf den grauen Knopf getippt hat
-    function rot(id) { return S.neuVersuch || $(id).dataset.beruehrt === '1'; }
-    $('neuCode').classList.toggle('fehlt', !code && rot('neuCode'));
-    $('neuBez').classList.toggle('fehlt', !art && !bez && rot('neuBez'));
-    $('neuSack').classList.toggle('fehlt', !kgOkNeu && rot('neuSack'));
-    $('btnNeu').disabled = S.busy || !code || doppelt || (!art && !bez) || !kgOkNeu;
+    $(S.matRechnet).value = wert;
+  }
+
+  function matPruefen() {
+    var verp = $('matVerp').value, name = $('matName').value.trim();
+    var aufPal = verp === 'Säcke auf Palette', octa = verp === 'Octabin', ohne = verp === 'Palette ohne Säcke', einzeln = verp === 'Einzelsäcke';
+    zeigen($('matSackBox'), aufPal || einzeln);
+    zeigen($('matAnzahlBox'), aufPal);
+    zeigen($('matGewichtBox'), aufPal || octa || ohne);
+    $('matGewichtLabel').innerHTML = (octa ? 'Gewicht pro Octabin in kg' : 'Gewicht der Palette in kg') + (aufPal ? '' : ' <span class="klein">(freiwillig)</span>');
+    $('matGewicht').placeholder = octa ? 'z. B. 1000' : aufPal ? 'z. B. 1350' : 'z. B. 300';
+    $('matVerpHinweis').textContent = verp ? 'Gehört auf einen ' + VERPACKUNG[verp].platz + '.' : 'Bitte wählen, dann erscheinen die passenden Felder.';
+
+    var doppelt = !S.matAlt && !!name && S.stamm.artikel.some(function (a) { return a.name.toLowerCase() === name.toLowerCase(); });
+    $('matNameHinweis').textContent = doppelt ? name + ' gibt es schon. Zum Ändern unten in der Liste antippen.' : '';
+    zeigen($('matNameHinweis'), doppelt);
+
+    var sack = zahl($('matSack').value), anz = zahl($('matAnzahl').value), kg = zahl($('matGewicht').value);
+    var sackOk = !(aufPal || einzeln) || (sack > 0 && sack <= 1500);
+    var hatKg = !!$('matGewicht').value.trim(), hatAnz = !!$('matAnzahl').value.trim();
+    var fehler = '', rechnung = '', gewichtOk = true, anzahlOk = true;
+    if (aufPal) {
+      anzahlOk = hatAnz && anz > 0 && Math.abs(anz - Math.round(anz)) < 0.0001;
+      gewichtOk = hatKg && kg > 0 && kg <= 5000;
+      if (sackOk && hatKg && kg > 0 && Math.abs(kg / sack - Math.round(kg / sack)) >= 0.0001) {
+        anzahlOk = false;
+        fehler = kgSchoen(kg) + ' geteilt durch ' + kgSchoen(sack) + ' ergibt keine ganze Zahl von Säcken. Bitte Sackgewicht oder Palettengewicht prüfen.';
+      } else if (hatAnz && !anzahlOk) fehler = 'Säcke pro Palette muss eine ganze Zahl ab 1 sein.';
+      else if (sackOk && anzahlOk && gewichtOk) rechnung = Math.round(anz) + ' Säcke × ' + kgSchoen(sack) + ' = ' + kgSchoen(kg) + ' pro Palette';
+    } else if (octa || ohne) {
+      gewichtOk = !hatKg || (kg > 0 && kg <= 5000);
+      if (!hatKg) rechnung = 'Ohne Gewicht zählt diese Ware später nicht in der Kilo-Summe mit.';
+    }
+    if (!fehler && hatKg && !(kg > 0 && kg <= 5000) && !einzeln && verp) fehler = 'Das Gewicht muss über 0 und höchstens 5.000 kg sein.';
+    if (!fehler && !sackOk && $('matSack').value.trim()) fehler = 'Das Sackgewicht muss über 0 und höchstens 1.500 kg sein.';
+    $('matHinweis').textContent = fehler;
+    zeigen($('matHinweis'), !!fehler);
+    $('matRechnung').textContent = rechnung;
+    zeigen($('matRechnung'), !!rechnung && !fehler);
+
+    $('matName').classList.toggle('fehlt', doppelt || (!name && rotAb('matName', S.matVersuch)));
+    $('matVerp').classList.toggle('fehlt', !verp && S.matVersuch);
+    $('matSack').classList.toggle('fehlt', !sackOk && rotAb('matSack', S.matVersuch));
+    $('matAnzahl').classList.toggle('fehlt', !anzahlOk && (hatAnz || S.matVersuch));
+    $('matGewicht').classList.toggle('fehlt', !gewichtOk && (hatKg || S.matVersuch));
+    $('btnMat').disabled = S.busy || !name || doppelt || !verp || !sackOk || !anzahlOk || !gewichtOk;
+  }
+
+  function matText(a) {
+    if (!a.verpackung) return 'Verpackung noch nicht eingetragen';
+    if (a.verpackung === 'Einzelsäcke') return 'Einzelsäcke, ' + kgSchoen(a.sackKg) + ' pro Sack';
+    if (a.verpackung === 'Säcke auf Palette') return a.saecke + ' Säcke × ' + kgSchoen(a.sackKg) + ' = ' + kgSchoen(a.gewicht) + ' pro Palette';
+    return a.verpackung + ', ' + (a.gewicht ? kgSchoen(a.gewicht) : 'ohne Gewicht');
+  }
+
+  function zeigeMaterial() {
+    var q = $('matSuche').value.trim().toLowerCase();
+    var l = S.stamm.artikel.filter(function (a) { return a.name.toLowerCase().indexOf(q) >= 0; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, 'de', { numeric: true }); });
+    $('matListe').innerHTML = l.length ? '<table>' + l.map(function (a) {
+      return '<tr class="tippbar" data-nr="' + esc(a.nr) + '"><td><b>' + esc(a.name) + '</b><br><span class="klein">' + esc(matText(a)) + '</span></td><td class="zahl"><button type="button" class="stornoBtn" style="color:#f4f7f8;border-color:#555e63">Ändern</button></td></tr>';
+    }).join('') + '</table>' : '<p class="klein">' + (q ? 'Keine Treffer' : 'Noch kein Material angelegt') + '</p>';
+  }
+
+  function matSpeichern() {
+    if ($('btnMat').disabled) return;
+    var verp = $('matVerp').value, aufPal = verp === 'Säcke auf Palette';
+    S.busy = true; $('btnMat').disabled = true;
+    server('materialSpeichern', {
+      name: S.user.name, pin: S.user.pin, alt: S.matAlt ? S.matAlt.nr : '',
+      material: $('matName').value.trim(), verpackung: verp,
+      sackKg: aufPal || verp === 'Einzelsäcke' ? $('matSack').value : '',
+      saecke: aufPal ? $('matAnzahl').value : '',
+      gewicht: verp === 'Einzelsäcke' ? '' : $('matGewicht').value
+    }).then(function (r) {
+      meldung('✓ ' + r.text, true);
+      matLeeren();
+      return stammNeu();
+    }).catch(function (e) { meldung(e.message, false); })
+      .then(function () { S.busy = false; matPruefen(); zeigeMaterial(); });
+  }
+
+  /** Stammdaten neu holen. Eine Auswahl unter "Buchen" wird geleert, sie könnte veraltet sein. */
+  function stammNeu() {
+    return server('getStammdaten').then(function (st) {
+      S.stamm = st;
+      feldPlatz.setzen(null); feldArtikel.setzen(null);
+    });
+  }
+
+  // ---------- Lagerort anlegen, Beschreibung ändern ----------
+  /** Formular leeren; mit Platz p zum Ändern der Beschreibung füllen. */
+  function ortLeeren(p) {
+    felderLeeren(['ortCode', 'ortBez']);
+    S.ortVersuch = false;
+    S.ortAlt = p || null;
+    $('ortTitel').textContent = p ? 'Beschreibung ändern' : 'Lagerort anlegen';
+    $('ortCode').readOnly = !!p;
+    $('ortArt').disabled = !!p;
+    $('btnOrt').textContent = p ? 'Änderung speichern' : 'Anlegen';
+    zeigen($('ortAbbruch'), !!p);
+    if (p) { $('ortCode').value = p.code; $('ortBez').value = p.name; $('ortArt').value = p.lager; }
+    ortPruefen();
+  }
+
+  function ortPruefen() {
+    var code = $('ortCode').value.trim(), bez = $('ortBez').value.trim();
+    var doppelt = !S.ortAlt && !!code && S.stamm.plaetze.some(function (p) { return p.code.toLowerCase() === code.toLowerCase(); });
+    $('ortHinweis').textContent = doppelt ? code + ' gibt es schon. Zum Ändern unten in der Liste antippen.' : '';
+    zeigen($('ortHinweis'), doppelt);
+    $('ortVorschau').textContent = code && bez ? 'So steht es in der App: ' + mitName({ code: code, name: bez }) : 'Steht später in Klammern hinter dem Platz.';
+    $('ortCode').classList.toggle('fehlt', doppelt || (!code && rotAb('ortCode', S.ortVersuch)));
+    $('btnOrt').disabled = S.busy || !code || doppelt;
+  }
+
+  function zeigeOrte() {
+    var q = $('ortSuche').value.trim().toLowerCase();
+    var l = S.stamm.plaetze.filter(function (p) { return mitName(p).toLowerCase().indexOf(q) >= 0; })
+      .sort(function (a, b) { return a.code.localeCompare(b.code, 'de', { numeric: true }); });
+    var art = { Lager: 'Materialplatz', Verpackung: 'Verpackungsplatz', Farbenlager: 'Regalplatz' };
+    $('ortListe').innerHTML = l.length ? '<table>' + l.map(function (p) {
+      return '<tr class="tippbar" data-code="' + esc(p.code) + '"><td><b>' + esc(mitName(p)) + '</b><br><span class="klein">' + esc(art[p.lager] || p.lager) + '</span></td><td class="zahl"><button type="button" class="stornoBtn" style="color:#f4f7f8;border-color:#555e63">Ändern</button></td></tr>';
+    }).join('') + '</table>' : '<p class="klein">Keine Treffer</p>';
+  }
+
+  function ortSpeichern() {
+    if ($('btnOrt').disabled) return;
+    S.busy = true; $('btnOrt').disabled = true;
+    server('anlegen', {
+      name: S.user.name, pin: S.user.pin, typ: 'Lagerplatz', alt: S.ortAlt ? S.ortAlt.code : '',
+      code: $('ortCode').value.trim(), bezeichnung: $('ortBez').value.trim(), lager: $('ortArt').value
+    }).then(function (r) {
+      meldung('✓ ' + r.text, true);
+      ortLeeren();
+      return stammNeu();
+    }).catch(function (e) { meldung(e.message, false); })
+      .then(function () { S.busy = false; ortPruefen(); zeigeOrte(); });
+  }
+
+  /** Tipp auf den grauen Knopf: rot zeigen, was noch fehlt. */
+  function grauerKnopf(tabId, knopfId, zeigFehler) {
+    $(tabId).addEventListener('click', function (e) {
+      var b = $(knopfId);
+      if (e.target.closest('button, input, select') || !b.disabled || S.busy) return;
+      var r = b.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) zeigFehler();
+    });
   }
 
   // ---------- Anmeldung ----------
@@ -941,7 +1179,8 @@
     zeigen($('btnAnf'), S.user.darfAnfangsbestand);
     zeigen($('btnEin'), !!S.user.darfEinlagern);
     zeigen($('btnAus'), !!S.user.darfAuslagern);
-    zeigen($('tabNeu'), !!S.user.darfStammdaten);
+    zeigen($('tabMaterial'), !!S.user.darfMaterial);
+    zeigen($('tabLagerort'), !!S.user.darfStammdaten);
     ladeVerwendungen();
     ladeBestand().catch(function (e) { meldung(e.message, false); });
   }
@@ -956,7 +1195,7 @@
   }
 
   function benutzer(u, pin) {
-    return { name: u.name, pin: pin, darfAnfangsbestand: u.darfAnfangsbestand, darfStammdaten: u.darfStammdaten,
+    return { name: u.name, pin: pin, darfAnfangsbestand: u.darfAnfangsbestand, darfStammdaten: u.darfStammdaten, darfMaterial: !!u.darfMaterial,
       darfEinlagern: u.darfEinlagern, darfAuslagern: u.darfAuslagern, admin: !!u.admin };
   }
 
@@ -1049,49 +1288,54 @@
         aktualisieren();
       });
     });
-    ['neuCode', 'neuBez', 'neuSack'].forEach(function (id) {
-      $(id).addEventListener('input', function () { $(id).dataset.beruehrt = '1'; neuPruefen(); });
+    $('matVerp').innerHTML = '<option value="">Bitte wählen …</option>' + Object.keys(VERPACKUNG).map(function (v) {
+      return '<option value="' + v + '">' + v + (v === 'Palette ohne Säcke' ? ', z. B. Kartons' : '') + '</option>';
+    }).join('');
+    ['matName', 'matSack', 'matAnzahl', 'matGewicht'].forEach(function (id) {
+      $(id).addEventListener('input', function () {
+        $(id).dataset.beruehrt = '1';
+        if (id === 'matAnzahl') S.matRechnet = 'matGewicht';
+        if (id === 'matGewicht') S.matRechnet = 'matAnzahl';
+        matRechnen();
+        matPruefen();
+      });
     });
-    $('tab-neu').addEventListener('click', function (e) {
-      var b = $('btnNeu');
-      if (e.target.closest('button, input, select') || !b.disabled || S.busy) return;
-      var r = b.getBoundingClientRect();
-      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
-        S.neuVersuch = true;
-        neuPruefen();
-      }
+    $('matVerp').addEventListener('change', function () {
+      // Andere Verpackung, andere Felder: nichts Falsches mitnehmen, übliche Gewichte vorschlagen
+      felderLeeren(['matSack', 'matAnzahl', 'matGewicht']);
+      S.matRechnet = '';
+      S.matVersuch = false;
+      if ($('matVerp').value === 'Octabin') $('matGewicht').value = '1000';
+      if ($('matVerp').value === 'Einzelsäcke') $('matSack').value = '25';
+      matPruefen();
     });
-    $('neuLager').addEventListener('change', neuPruefen);
-    $('neuTyp').addEventListener('change', function () {
-      var art = $('neuTyp').value === 'Artikel';
-      $('neuCodeLabel').innerHTML = (art ? 'Artikel (Bezeichnung / Materialnummer)' : 'Lagerplatz-Code') + ' <span class="pflicht">*</span>';
-      $('neuCode').placeholder = art ? 'z. B. Terluran GP35 rot' : 'z. B. A4';
-      zeigen($('neuBezBox'), !art);
-      // Beim Wechsel Artikel/Lagerplatz nichts mitnehmen: Felder leeren, Warnungen zurücksetzen
-      neuLeeren();
-      $('neuLager').value = 'Lager';
-      neuPruefen();
+    $('btnMat').addEventListener('click', matSpeichern);
+    $('matAbbruch').addEventListener('click', function () { matLeeren(); });
+    $('matSuche').addEventListener('input', zeigeMaterial);
+    $('matListe').addEventListener('click', function (e) {
+      var tr = e.target.closest('tr.tippbar');
+      var a = tr && S.stamm.artikel.filter(function (x) { return x.nr === tr.dataset.nr; })[0];
+      if (a && !S.busy) { matLeeren(a); window.scrollTo(0, 0); }
     });
-    $('btnNeu').addEventListener('click', function () {
-      if ($('btnNeu').disabled) return;
-      S.busy = true; $('btnNeu').disabled = true;
-      server('anlegen', {
-        name: S.user.name, pin: S.user.pin, typ: $('neuTyp').value,
-        code: $('neuCode').value, bezeichnung: $('neuBez').value, lager: $('neuLager').value, sackKg: $('neuSack').value
-      }).then(function (r) {
-        meldung('✓ ' + r.text, true);
-        neuLeeren();
-        return server('getStammdaten').then(function (st) { S.stamm = st; });
-      }).catch(function (e) { meldung(e.message, false); })
-        .then(function () { S.busy = false; neuPruefen(); });
+    grauerKnopf('tab-material', 'btnMat', function () { S.matVersuch = true; matPruefen(); });
+    ['ortCode', 'ortBez'].forEach(function (id) {
+      $(id).addEventListener('input', function () { $(id).dataset.beruehrt = '1'; ortPruefen(); });
     });
+    $('btnOrt').addEventListener('click', ortSpeichern);
+    $('ortAbbruch').addEventListener('click', function () { ortLeeren(); });
+    $('ortSuche').addEventListener('input', zeigeOrte);
+    $('ortListe').addEventListener('click', function (e) {
+      var tr = e.target.closest('tr.tippbar');
+      var p = tr && S.stamm.plaetze.filter(function (x) { return x.code === tr.dataset.code; })[0];
+      if (p && !S.busy) { ortLeeren(p); window.scrollTo(0, 0); }
+    });
+    grauerKnopf('tab-lagerort', 'btnOrt', function () { S.ortVersuch = true; ortPruefen(); });
 
     server('getStammdaten').then(function (st) {
       S.stamm = st;
       zeigen($('laden'), false);
       bauFormular();
       bauVerwendung();
-      neuPruefen();
       var gespeichert = null;
       try { gespeichert = JSON.parse(localStorage.getItem(SPEICHER + '.user')); } catch (e) {}
       if (gespeichert && st.mitarbeiter.indexOf(gespeichert.name) >= 0) {
