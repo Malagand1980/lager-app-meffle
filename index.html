@@ -133,9 +133,7 @@
   .tabs button { flex: 1 1 auto; padding: 12px 3px; font-size: min(15px, 3.7vw); }
   .rechnung { background: #2b353b; border-radius: 8px; padding: 10px 12px; margin-top: 12px; font-size: 16px; font-weight: 600; }
   .pflicht { color: #ffb4a8; }
-  .maske { display: flex; align-items: center; gap: 10px; }
-  .maske span { font-size: 18px; font-weight: 700; color: var(--text-white); }
-  .maske input { flex: 1; font-size: 20px; font-weight: 700; }
+
   input.fehlt { border: 2px solid #e0533f; box-shadow: 0 0 0 2px rgba(224,83,63,.25); }
   .zweit { display: block; width: 100%; margin-top: 12px; padding: 14px; border-radius: 10px; border: 1px dashed #c49b2d; background: transparent; color: #f0c24b; font-size: 16px; font-weight: 600; }
   .demoBanner { background: repeating-linear-gradient(-45deg, #c49b2d 0 12px, #181d20 12px 24px); color: #fff; font-weight: 800; text-align: center; padding: 10px; border-radius: 10px; margin-bottom: 12px; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
@@ -224,9 +222,6 @@
             <div id="kgChips" class="chips"></div>
           </div>
         </div>
-        <label for="verwendung">Wofür? <span class="klein">(beim Auslagern Pflicht)</span></label>
-        <div class="maske" id="verwMaske"><span>Maschine</span><input id="verwendung" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="z. B. 13"></div>
-        <div class="hinweis warn versteckt" id="hinVerw">Bitte Maschinenzahl eingeben</div>
         <div class="info versteckt" id="aktBestand"></div>
       </div>
 
@@ -471,7 +466,7 @@
       return b[b.length - 1];
     }
     neu('Stanley', 'Anfangsbestand', '1', 'ADSTIF', 30, 'Palette');
-    neu('Stanley', 'Auslagern', '1', 'ADSTIF', 2, 'Palette', 'Maschine 25');
+    neu('Stanley', 'Auslagern', '1', 'ADSTIF', 2, 'Palette');
     neu('Ufuk', 'Einlagern', '2', 'Terluran schwarz', 4, 'Palette');
     neu('Ufuk', 'Einlagern', 'B1', 'Karton 600x400x350', 11, 'Palette');
     neu('Ufuk', 'Einlagern', 'B2', 'Karton 600x400x350', 9, 'Palette');
@@ -487,7 +482,6 @@
     return {
       getStammdaten: function () { return { plaetze: plaetze.map(function (p) { return { code: p.code, name: p.name, lager: p.lager }; }), artikel: artikel.slice(), mitarbeiter: ['Demo'] }; },
       login: function () { return { name: 'Demo', darfAnfangsbestand: true, darfStammdaten: true, darfMaterial: true, darfEinlagern: true, darfAuslagern: true, admin: true }; },
-      getVerwendungen: function () { return ['Maschine 25', 'Maschine 12', 'Mischerei']; },
       getBestand: function () {
         var m = map(), l = {};
         Object.keys(m).forEach(function (k) {
@@ -501,12 +495,11 @@
       getLetzteBuchungen: function (n) { return b.slice(-n).reverse().map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; c.kg = r.kg === '' ? '' : String(r.kg).replace('.', ','); return c; }); },
       buchen: function (d) {
         var a = art(d.nr), an = !!d.anbruch, kg = an ? zahl(d.kg) : '';
-        if (d.aktion === 'Auslagern' && !String(d.verwendung || '').trim()) throw new Error('Bitte beim Auslagern eintragen, wofür.');
         var r0 = { platz: d.platz, nr: d.nr, einheit: an ? 'Anbruchsack' : a.einheit, kg: kg };
         var vorher = map()[key(r0)] || 0, menge = Number(d.menge);
         if (d.aktion === 'Auslagern' && menge > vorher) throw new Error('Nur ' + vorher + ' vorhanden.');
         var bm = d.aktion === 'Anfangsbestand' ? menge - vorher : menge;
-        neu('Demo', d.aktion, d.platz, d.nr, bm, r0.einheit, d.verwendung, kg);
+        neu('Demo', d.aktion, d.platz, d.nr, bm, r0.einheit, '', kg);
         return { ok: true, text: (d.aktion === 'Anfangsbestand' ? 'Bestand gesetzt auf ' + menge : d.aktion + ': ' + menge + ' ' + einh(menge, r0.einheit) + ' ' + a.name + ' auf ' + d.platz) + ' (Demo, nicht gespeichert)', rest: '' };
       },
       stornieren: function (d) {
@@ -787,10 +780,6 @@
     return kg > 0 && kg < sackKg();
   }
 
-  /** "Wofür?" = immer "Maschine <Zahl>", Zahl ab 1 ohne Obergrenze; sonst leer. */
-  function verwZahl() { var v = $('verwendung').value; return v === '' ? NaN : parseInt(v, 10); }
-  function verwText() { var n = verwZahl(); return n >= 1 ? 'Maschine ' + n : ''; }
-
   function aktualisieren() {
     var bereit = !!(S.platz && S.artikel);
     var sack = !!(S.artikel && S.artikel.einheit === 'Sack');
@@ -834,15 +823,8 @@
     var anbruchOk = !S.anbruch || kgOk();
     zeigen($('hinKg'), !!S.anbruch && !!$('kg').value.trim() && !kgOk());
     $('hinKg').textContent = 'Kilo müssen mehr als 0 und unter ' + kgText(sackKg()) + ' sein';
-    var verwFehlt = !verwText();
-    var verwNull = $('verwendung').value !== '' && verwFehlt;   // z. B. "0"
-    // "Wofür" rot bei 0 sofort, bei leerem Feld nur, wenn jemand Auslagern wollte (nie beim Einlagern)
-    var verwPflicht = (verwNull || (bereit && verwFehlt && S.versuch === 'Auslagern')) && !!(S.user && S.user.darfAuslagern);
-    zeigen($('hinVerw'), verwPflicht);
-    $('verwendung').classList.toggle('fehlt', verwPflicht);
-
     $('btnEin').disabled = S.busy || !bereit || !mOk || !anbruchOk;
-    $('btnAus').disabled = S.busy || !bereit || !mOk || !anbruchOk || m > vorh || verwFehlt;
+    $('btnAus').disabled = S.busy || !bereit || !mOk || !anbruchOk || m > vorh;
     $('btnAnf').disabled = S.busy || !bereit || !ganz || m < 0 || !anbruchOk;
 
     var info = $('aktBestand'), chips = $('kgChips');
@@ -879,22 +861,6 @@
     }
   }
 
-  // ---------- "Wofür?": nur Maschinenzahl ----------
-  function bauVerwendung() {
-    var inp = $('verwendung');
-    try { localStorage.removeItem(SPEICHER + '.verw'); } catch (e) {}   // alte Vorschläge weg
-    inp.addEventListener('input', function () {
-      // Nur Ziffern zulassen, alles andere sofort wieder entfernen
-      var nur = inp.value.replace(/\D/g, '');
-      if (nur !== inp.value) inp.value = nur;
-      aktualisieren();
-    });
-    inp.addEventListener('keydown', function (e) {
-      if (e.key && e.key.length === 1 && !/[0-9]/.test(e.key) && !e.ctrlKey && !e.metaKey) e.preventDefault();
-    });
-  }
-  function ladeVerwendungen() { return Promise.resolve(); }
-
   // ---------- Buchen ----------
   function buchen(aktion) {
     if (S.busy) return;
@@ -905,16 +871,13 @@
       meldung(aktion === 'Auslagern' ? 'Bitte den Anbruchsack antippen, den du nimmst.' : 'Bitte die Kilo des Anbruchsacks eingeben.', false);
       return;
     }
-    var verw = verwText();
-    if (aktion === 'Auslagern' && !verw) { meldung('Bitte Maschinenzahl eingeben.', false); return; }
-
     var vorh = verfuegbar();
     var einheit = S.anbruch ? 'Anbruchsack' : S.artikel.einheit;
     var was = menge + ' ' + einh(menge, einheit) + (S.anbruch ? ' ' + kgText(zahl($('kg').value)) : '');
     var titel, text, warn = '', okKlasse = { Einlagern: 'ein', Auslagern: 'aus', Anfangsbestand: 'anf' }[aktion];
     if (aktion === 'Auslagern') {
       titel = 'Auslagern bestätigen';
-      text = 'Auslagern: ' + was + ' ' + S.artikel.name + ' von ' + mitName(S.platz) + '. Bestand ' + vorh + ' → ' + (vorh - menge) + '.' + (verw ? ' Wofür: ' + verw + '.' : '');
+      text = 'Auslagern: ' + was + ' ' + S.artikel.name + ' von ' + mitName(S.platz) + '. Bestand ' + vorh + ' → ' + (vorh - menge) + '.';
     } else if (aktion === 'Einlagern') {
       titel = 'Einlagern bestätigen';
       text = 'Einlagern: ' + was + ' ' + S.artikel.name + ' auf ' + mitName(S.platz) + '. Bestand ' + vorh + ' → ' + (vorh + menge) + '.';
@@ -927,11 +890,11 @@
     }
     dialog(titel, text, warn, 'Bestätigen', okKlasse).then(function (ja) {
       if (!ja) return;
-      senden(aktion, menge, verw);
+      senden(aktion, menge);
     });
   }
 
-  function senden(aktion, menge, verw) {
+  function senden(aktion, menge) {
     var knopf = { Einlagern: 'btnEin', Auslagern: 'btnAus', Anfangsbestand: 'btnAnf' }[aktion];
     var alt = $(knopf).textContent;
     S.busy = true;
@@ -939,10 +902,9 @@
     $(knopf).textContent = 'Wird gebucht …';
     server('buchen', {
       name: S.user.name, pin: S.user.pin, geraet: geraetId(), aktion: aktion,
-      platz: S.platz.code, nr: S.artikel.nr, menge: menge, verwendung: verw,
+      platz: S.platz.code, nr: S.artikel.nr, menge: menge,
       anbruch: !!S.anbruch, kg: $('kg').value
     }).then(function (r) {
-      $('verwendung').value = '';
       S.versuch = '';
       meldung('✓ ' + r.text + (r.rest ? '. ' + r.rest : ''), true);
       setzeAnbruch(false);
@@ -1312,7 +1274,6 @@
     zeigen($('btnAus'), !!S.user.darfAuslagern);
     zeigen($('tabMaterial'), !!S.user.darfMaterial);
     zeigen($('tabLagerort'), !!S.user.darfStammdaten);
-    ladeVerwendungen();
     ladeBestand().catch(function (e) { meldung(e.message, false); });
   }
 
@@ -1475,7 +1436,6 @@
       S.stamm = st;
       zeigen($('laden'), false);
       bauFormular();
-      bauVerwendung();
       var gespeichert = null;
       try { gespeichert = JSON.parse(localStorage.getItem(SPEICHER + '.user')); } catch (e) {}
       if (gespeichert && st.mitarbeiter.indexOf(gespeichert.name) >= 0) {
