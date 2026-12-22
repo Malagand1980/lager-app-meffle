@@ -456,7 +456,7 @@
       material('ADSTIF', 'Säcke auf Palette', 25, 54, 1350),
       material('Terluran schwarz', 'Säcke auf Palette', 25, 40, 1000),
       material('Beispiel Octabin', 'Octabin', 0, 0, 1000),
-      material('Karton 600x400x350', 'Kartonagen'),
+      material('Karton 600x400x350', 'Kartonagen', 0, 300),
       material('PP schwarz 9005', 'Einzelsäcke', 25)
     ];
     var b = [];
@@ -471,6 +471,7 @@
     neu('Stanley', 'Auslagern', '1', 'ADSTIF', 2, 'Palette', 'Maschine 25');
     neu('Ufuk', 'Einlagern', '2', 'Terluran schwarz', 4, 'Palette');
     neu('Ufuk', 'Einlagern', 'B1', 'Karton 600x400x350', 11, 'Palette');
+    neu('Ufuk', 'Einlagern', 'B2', 'Karton 600x400x350', 9, 'Palette');
     neu('Ufuk', 'Einlagern', 'R1', 'PP schwarz 9005', 6, 'Sack');
     neu('Ufuk', 'Einlagern', 'R1', 'PP schwarz 9005', 1, 'Anbruchsack', '', 12.5);
     function key(r) { return r.platz + '|' + r.nr + '|' + (r.einheit === 'Anbruchsack' ? 'anbruch|' + r.kg : 'voll|'); }
@@ -778,7 +779,8 @@
     chips.innerHTML = '';
     if (bereit) {
       var e = eintragVon(S.platz.code, S.artikel.nr);
-      info.textContent = 'Aktuell auf ' + mitName(S.platz) + ': ' + bestandText(e, S.artikel.einheit) + ' ' + S.artikel.name;
+      info.textContent = 'Aktuell auf ' + mitName(S.platz) + ': ' + bestandText(e, S.artikel.einheit) + ' ' + S.artikel.name
+        + (stueck(S.artikel.nr, e.menge) ? ' = ' + stueckText(stueck(S.artikel.nr, e.menge)) : '');
       zeigen(info, true);
       if (S.anbruch) {
         $('kgLabel').textContent = e.anbruch.length
@@ -907,6 +909,29 @@
     window.scrollTo(0, 0);
   }
 
+  /** Kartonagen: Stück auf so vielen Paletten, 0 wenn keine Stückzahl eingetragen ist. */
+  function stueck(nr, paletten) {
+    var a = S.stamm.artikel.filter(function (x) { return x.nr === nr; })[0];
+    return a && a.verpackung === 'Kartonagen' ? (a.saecke || 0) * paletten : 0;
+  }
+  function stueckText(n) { return n.toLocaleString('de-DE') + ' Stück'; }
+
+  /** Summe je Kartonage über alle Plätze. Ohne Stückzahl beim Artikel nur die Paletten. */
+  function kartonSummen(q) {
+    var summe = {};
+    S.bestand.forEach(function (b) {
+      var a = S.stamm.artikel.filter(function (x) { return x.nr === b.nr; })[0];
+      if (!a || a.verpackung !== 'Kartonagen' || b.name.toLowerCase().indexOf(q) < 0) return;
+      summe[b.nr] = (summe[b.nr] || 0) + b.menge;
+    });
+    var namen = Object.keys(summe).sort(function (a, b) { return a.localeCompare(b, 'de', { numeric: true }); });
+    if (!namen.length) return '';
+    return '<table id="kartonSummen"><tr class="gruppe"><td colspan="2">Kartonagen gesamt</td></tr>' + namen.map(function (nr) {
+      var st = stueck(nr, summe[nr]);
+      return '<tr><td>' + esc(nr) + '</td><td class="zahl">' + (st ? esc(stueckText(st)) + '<br><span class="klein">' : '') + esc(summe[nr] + ' ' + einh(summe[nr], 'Palette')) + (st ? '</span>' : '') + '</td></tr>';
+    }).join('') + '</table><div style="height:14px"></div>';
+  }
+
   function zeigeBestand() {
     var q = $('bestandSuche').value.trim().toLowerCase();
     $('bestandX').style.display = q ? 'block' : 'none';
@@ -930,11 +955,12 @@
       }
       zeilen.forEach(function (b) {
         html += '<tr class="tippbar" data-platz="' + esc(p.code) + '" data-nr="' + esc(b.nr) + '"><td>' + esc(b.name) + '</td><td class="zahl">' + (b.menge > 0 ? esc(b.menge) + ' ' + esc(einh(b.menge, b.einheit)) : '') +
+          (stueck(b.nr, b.menge) ? '<br><span class="klein">' + esc(stueckText(stueck(b.nr, b.menge))) + '</span>' : '') +
           (b.anbruch.length ? (b.menge > 0 ? '<br>' : '') + esc(b.anbruch.length + ' ' + einh(b.anbruch.length, 'Anbruchsack')) +
             '<br><span class="klein">' + esc(b.anbruch.map(kgText).join(', ')) + '</span>' : '') + '</td></tr>';
       });
     });
-    $('bestandListe').innerHTML = treffer ? html + '</table><p class="klein">Zeile antippen, um dort zu buchen.</p>' : '<p class="klein">Keine Treffer</p>';
+    $('bestandListe').innerHTML = treffer ? (S.bfilter === 'frei' ? '' : kartonSummen(q)) + html + '</table><p class="klein">Zeile antippen, um dort zu buchen.</p>' : '<p class="klein">Keine Treffer</p>';
   }
 
   function zumBuchen(platz, nr) {
