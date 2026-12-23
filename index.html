@@ -208,7 +208,10 @@
         <div class="such" id="suchArtikel"><input placeholder="Bezeichnung oder Materialnummer" autocomplete="off"><button class="x" type="button">×</button><div class="liste"></div></div>
         <div class="hinweis" id="hinArtikel">Bitte aus der Liste wählen</div>
 
-        <label for="menge">Menge</label>
+        <div id="palBox" class="versteckt">
+          <div class="wahl"><button type="button" id="palVoll" class="aktiv">Volle Palette</button><button type="button" id="palAnbruch">Anbruchpalette</button></div>
+        </div>
+        <label for="menge" id="mengeLabel">Menge</label>
         <div class="menge">
           <button type="button" id="minus">−</button>
           <input id="menge" type="number" inputmode="numeric" min="1" step="1" value="1">
@@ -216,6 +219,7 @@
           <span class="einheit" id="einheit">Palette</span>
         </div>
         <div class="mengeWert versteckt" id="mengeWert"></div>
+        <div id="palChips" class="chips"></div>
         <div class="hinweis warn versteckt" id="hinMenge"></div>
         <div id="anbruchBox" class="versteckt">
           <div class="wahl"><button type="button" id="artVoll" class="aktiv">Voller Sack (25 kg)</button><button type="button" id="artAnbruch">Anbruchsack</button></div>
@@ -383,7 +387,7 @@
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
-    return e === 'Palette' ? 'Paletten' : e === 'Octabin' ? 'Octabins' : e === 'Anbruchsack' ? 'Anbruchsäcke' : e;
+    return e === 'Palette' ? 'Paletten' : e === 'Octabin' ? 'Octabins' : e === 'Anbruchsack' ? 'Anbruchsäcke' : e === 'Anbruchpalette' ? 'Anbruchpaletten' : e;
   }
   function kgText(k) { return String(k).replace('.', ',') + ' kg'; }
   /** Zahl lesen: "12,5", "12.5" und mit Tausenderpunkt "1.350" oder "1.350,5". */
@@ -491,7 +495,19 @@
   }
   /** z. B. "2.700 kg" oder "6.000 Stück" bei Kartonagen, leer bei 0. */
   function wertText(a, n) { return !n ? '' : a && a.verpackung === 'Kartonagen' ? stueckText(n) : kgSchoen(n); }
-  /** Kilo bzw. Stück eines Bestandseintrags. */
+  /** Kilo der Anbruchpaletten eines Bestandseintrags. */
+  function anbruchKg(b) { return rund(b.anbruchPal.reduce(function (s, p) { return s + p.kg; }, 0)); }
+  /** Alles zusammen: volle Paletten und Anbruchpaletten. */
+  function gesamtWert(b) { return rund(wertVon(b) + anbruchKg(b)); }
+  /** "1 Sack", "10 Säcke", mit wem=true "10 Säcken". */
+  function saeckeText(n, wem) { return n + (n === 1 ? ' Sack' : wem ? ' Säcken' : ' Säcke'); }
+  /** z. B. "1 Anbruchpalette (10 Säcke)" oder "2 Anbruchpaletten (44 + 10 Säcke)", leer ohne. */
+  function anbruchPalText(b) {
+    var l = b.anbruchPal;
+    if (!l.length) return '';
+    return l.length + ' ' + einh(l.length, 'Anbruchpalette') + ' (' + (l.length === 1 ? saeckeText(l[0].saecke) : l.map(function (p) { return p.saecke; }).join(' + ') + ' Säcke') + ')';
+  }
+  /** Kilo bzw. Stück der vollen Einheiten eines Bestandseintrags. */
   function wertVon(b) { return b.kg || b.stueck || 0; }
   /** Bei Material sagen, wenn bei Paletten das Gewicht fehlt. Die Stückzahl der Kartonagen ist freiwillig. */
   function ohneText(a, b) {
@@ -523,22 +539,23 @@
     ];
     var b = [];
     function jetzt() { var d = new Date(); return d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE').slice(0, 8); }
-    /** wert = Kilo bzw. Stück dieser Buchung mit Vorzeichen, '' = nicht bekannt. Ohne Angabe: nach dem Artikel. */
-    function neu(wer, aktion, platz, nr, menge, einheit, verw, kg, wert) {
+    /** wert = Kilo bzw. Stück dieser Buchung mit Vorzeichen, '' = nicht bekannt. Ohne Angabe: nach dem Artikel. saecke nur bei Anbruchpaletten. */
+    function neu(wer, aktion, platz, nr, menge, einheit, verw, kg, wert, saecke) {
       if (wert === undefined) wert = proEinheit(art(nr)) ? menge * proEinheit(art(nr)) * (aktion === 'Auslagern' ? -1 : 1) : '';
       var p = plaetze.filter(function (x) { return x.code === platz; })[0];
       b.push({ zeile: b.length + 2, zeit: jetzt(), wer: wer, aktion: aktion, lager: p.lager, platz: platz, nr: nr, name: nr,
-        menge: menge, einheit: einheit, verw: verw || '', kg: kg || '', wert: wert, stornoVon: '', stornoAm: '', stornoZu: '' });
+        menge: menge, einheit: einheit, verw: verw || '', kg: kg || '', wert: wert, saecke: saecke || '', stornoVon: '', stornoAm: '', stornoZu: '' });
       return b[b.length - 1];
     }
     neu('Stanley', 'Anfangsbestand', '1', 'ADSTIF', 30, 'Palette');
     neu('Stanley', 'Auslagern', '1', 'ADSTIF', 2, 'Palette');
     neu('Ufuk', 'Einlagern', '2', 'Terluran schwarz', 4, 'Palette');
+    neu('Ufuk', 'Einlagern', '6', 'Terluran schwarz', 1, 'Anbruchpalette', '', 250, 250, 10);
     neu('Ufuk', 'Einlagern', 'B1', 'Karton 600x400x350', 11, 'Palette');
     neu('Ufuk', 'Einlagern', 'B2', 'Karton 600x400x350', 9, 'Palette');
     neu('Ufuk', 'Einlagern', 'R1', 'PP schwarz 9005', 6, 'Sack');
     neu('Ufuk', 'Einlagern', 'R1', 'PP schwarz 9005', 1, 'Anbruchsack', '', 12.5);
-    function key(r) { return r.platz + '|' + r.nr + '|' + (r.einheit === 'Anbruchsack' ? 'anbruch|' + r.kg : 'voll|'); }
+    function key(r) { return r.platz + '|' + r.nr + '|' + (r.einheit === 'Anbruchsack' ? 'anbruch|' + r.kg : r.einheit === 'Anbruchpalette' ? 'anbruchpalette|' + r.kg + '|' + r.saecke : 'voll|'); }
     function map() {
       var m = {};
       b.forEach(function (r) { m[key(r)] = (m[key(r)] || 0) + (r.aktion === 'Auslagern' ? -r.menge : r.menge); });
@@ -549,7 +566,7 @@
     function werte(platz, nr) {
       var pro = proEinheit(art(nr)), e = { n: 0, wert: 0, ohne: 0 }, nWert = 0;
       b.forEach(function (r) {
-        if (r.platz !== platz || r.nr !== nr || r.einheit === 'Anbruchsack' || r.einheit === 'Sack') return;
+        if (r.platz !== platz || r.nr !== nr || r.einheit === 'Sack' || r.einheit.indexOf('Anbruch') === 0) return;
         var m = r.aktion === 'Auslagern' ? -r.menge : r.menge, w = r.wert === '' && pro ? m * pro : r.wert;
         e.n += m;
         if (w !== '') { e.wert += w; nWert += m; }
@@ -560,7 +577,7 @@
       return e;
     }
     function nachtragen(nr, pro) {
-      if (pro) b.forEach(function (r) { if (r.nr === nr && r.wert === '' && r.einheit !== 'Anbruchsack' && r.einheit !== 'Sack') r.wert = rund((r.aktion === 'Auslagern' ? -r.menge : r.menge) * pro); });
+      if (pro) b.forEach(function (r) { if (r.nr === nr && r.wert === '' && r.einheit.indexOf('Anbruch') < 0 && r.einheit !== 'Sack') r.wert = rund((r.aktion === 'Auslagern' ? -r.menge : r.menge) * pro); });
     }
     return {
       getStammdaten: function () { return { plaetze: plaetze.map(function (p) { return { code: p.code, name: p.name, lager: p.lager }; }), artikel: artikel.slice(), mitarbeiter: ['Demo'] }; },
@@ -570,8 +587,11 @@
         Object.keys(m).forEach(function (k) {
           if (m[k] <= 0) return;
           var t = k.split('|'), id = t[0] + '|' + t[1], a = art(t[1]);
-          var e = l[id] || (l[id] = { platz: t[0], nr: t[1], name: t[1], lager: a.lager, einheit: a.einheit, menge: 0, anbruch: [], kg: 0, stueck: 0, ohne: 0 });
-          if (t[2] === 'anbruch') { for (var i = 0; i < m[k]; i++) e.anbruch.push(Number(t[3])); } else {
+          var e = l[id] || (l[id] = { platz: t[0], nr: t[1], name: t[1], lager: a.lager, einheit: a.einheit, menge: 0, anbruch: [], anbruchPal: [], kg: 0, stueck: 0, ohne: 0 });
+          if (t[2] === 'anbruch') { for (var i = 0; i < m[k]; i++) e.anbruch.push(Number(t[3])); } else if (t[2] === 'anbruchpalette') {
+            for (var j = 0; j < m[k]; j++) e.anbruchPal.push({ saecke: Number(t[4]), kg: Number(t[3]) });
+            e.anbruchPal.sort(function (x, y) { return y.saecke - x.saecke || y.kg - x.kg; });
+          } else {
             var w = werte(t[0], t[1]);
             e.menge += m[k];
             e[a.verpackung === 'Kartonagen' ? 'stueck' : 'kg'] = w.wert;
@@ -580,9 +600,18 @@
         });
         return Object.keys(l).map(function (k) { return l[k]; });
       },
-      getLetzteBuchungen: function (n) { return b.slice(-n).reverse().map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; c.kg = r.kg === '' ? '' : String(r.kg).replace('.', ','); c[art(r.nr).verpackung === 'Kartonagen' ? 'stueckGes' : 'kgGes'] = r.wert; return c; }); },
+      getLetzteBuchungen: function (n) { return b.slice(-n).reverse().map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; c.kg = r.kg === '' || r.einheit === 'Anbruchpalette' ? '' : String(r.kg).replace('.', ','); c[art(r.nr).verpackung === 'Kartonagen' ? 'stueckGes' : 'kgGes'] = r.wert; return c; }); },
       buchen: function (d) {
         var a = art(d.nr), an = !!d.anbruch, kg = an ? zahl(d.kg) : '';
+        if (d.anbruchPalette) {
+          var n = Number(d.saecke), da = DEMO.getBestand().filter(function (e) { return e.platz === d.platz && e.nr === d.nr; })[0];
+          var treffer = da ? da.anbruchPal.filter(function (p) { return p.saecke === n; })[0] : null, raus = d.aktion === 'Auslagern';
+          if (raus && !treffer) throw new Error('Auf ' + d.platz + ' steht keine Anbruchpalette mit ' + saeckeText(n, true) + '.');
+          if (d.aktion === 'Anfangsbestand' && treffer) throw new Error('Diese Anbruchpalette ist dort schon erfasst.');
+          var pkg = raus ? treffer.kg : rund(n * a.sackKg);
+          neu('Demo', d.aktion, d.platz, d.nr, 1, 'Anbruchpalette', '', pkg, raus ? -pkg : pkg, n);
+          return { ok: true, rest: '', text: d.aktion + ': Anbruchpalette mit ' + saeckeText(n, true) + ' (' + kgSchoen(pkg) + ') ' + a.name + (raus ? ' von ' : ' auf ') + d.platz + ' (Demo, nicht gespeichert)' };
+        }
         var r0 = { platz: d.platz, nr: d.nr, einheit: an ? 'Anbruchsack' : a.einheit, kg: kg };
         var vorher = map()[key(r0)] || 0, menge = Number(d.menge);
         if (d.aktion === 'Auslagern' && menge > vorher) throw new Error('Nur ' + vorher + ' vorhanden.');
@@ -603,8 +632,8 @@
         var gegen = -(r.aktion === 'Auslagern' ? -r.menge : r.menge);
         if ((map()[key(r)] || 0) + gegen < 0) throw new Error('Storno nicht möglich: zu wenig Bestand.');
         nachtragen(r.nr, proEinheit(art(r.nr)));
-        var alt = werte(r.platz, r.nr), leer = r.wert !== '' && alt.n + gegen === 0 && !alt.ohne;
-        var s = neu('Demo', 'Storno', r.platz, r.nr, gegen, r.einheit, '', r.kg, r.wert === '' ? '' : leer ? -alt.wert : -r.wert);
+        var alt = werte(r.platz, r.nr), leer = r.einheit !== 'Anbruchpalette' && r.wert !== '' && alt.n + gegen === 0 && !alt.ohne;
+        var s = neu('Demo', 'Storno', r.platz, r.nr, gegen, r.einheit, '', r.kg, r.wert === '' ? '' : leer ? -alt.wert : -r.wert, r.saecke);
         s.stornoZu = r.zeile; r.stornoVon = 'Demo'; r.stornoAm = jetzt();
         return { ok: true, text: 'Storniert (Demo, nicht gespeichert)' };
       },
@@ -782,6 +811,7 @@
       var t = [];
       if (b.menge > 0) t.push(b.menge + ' ' + einh(b.menge, b.einheit));
       if (b.anbruch.length) t.push(b.anbruch.length + ' ' + einh(b.anbruch.length, 'Anbruchsack'));
+      if (b.anbruchPal.length) t.push(anbruchPalText(b));
       return t.join(' + ') + ' ' + b.name;
     }).join(', ');
   }
@@ -789,7 +819,7 @@
   /** Hat der Artikel auf dem Platz Bestand (volle Einheiten oder Anbruchsäcke)? */
   function liegtAuf(code, a) {
     var e = eintragVon(code, a.nr);
-    return e.menge > 0 || e.anbruch.length > 0;
+    return e.menge > 0 || e.anbruch.length > 0 || e.anbruchPal.length > 0;
   }
 
   /** Artikel zuerst gewählt: nur die Plätze, auf denen er liegt. Sonst alle Plätze wie bisher. */
@@ -806,7 +836,7 @@
         if (platzFilterAktiv()) {
           // z. B. "D1 – PP schwarz 9005 (12 Säcke)"
           var ein = eintragVon(p.code, S.artikel.nr);
-          var bt = bestandText(ein, S.artikel.einheit) + (wertVon(ein) ? ', ' + wertText(S.artikel, wertVon(ein)) : '');
+          var bt = bestandText(ein, S.artikel.einheit) + (gesamtWert(ein) ? ', ' + wertText(S.artikel, gesamtWert(ein)) : '');
           var sub = S.artikel.name + ' (' + bt + ')';
           return { titel: mitName(p), kurz: p.code, sub: sub, text: mitName(p) + ' – ' + sub };
         }
@@ -818,7 +848,7 @@
         // Platz geleert, Artikel steht schon: ab jetzt gilt "Artikel zuerst" (nur Plätze mit Bestand)
         if (!p && S.artikel) S.artikelZuerst = true;
         if (S.artikel && p && S.artikel.lager !== p.lager) feldArtikel.setzen(null);
-        $('menge').value = 1;
+        mengeStart();
         aktualisieren();
       });
     feldArtikel = suchfeld('suchArtikel',
@@ -838,7 +868,7 @@
         } else if (S.artikelZuerst && !liegtAuf(S.platz.code, a)) {
           feldPlatz.setzen(null);
         }
-        $('menge').value = 1;
+        mengeStart();
         aktualisieren();
       });
     feldPlatz.leerText = function (q) {
@@ -855,12 +885,13 @@
     for (var i = 0; i < S.bestand.length; i++) {
       if (S.bestand[i].platz === platz && S.bestand[i].nr === nr) return S.bestand[i];
     }
-    return { menge: 0, anbruch: [] };
+    return { menge: 0, anbruch: [], anbruchPal: [] };
   }
 
   function bestandText(e, einheit) {
     var t = [];
-    if (e.menge > 0 || !e.anbruch.length) t.push(e.menge + ' ' + einh(e.menge, einheit));
+    if (e.menge > 0 || !(e.anbruch.length + e.anbruchPal.length)) t.push(e.menge + ' ' + einh(e.menge, einheit));
+    if (e.anbruchPal.length) t.push(anbruchPalText(e));
     if (e.anbruch.length) t.push(e.anbruch.length + ' ' + einh(e.anbruch.length, 'Anbruchsack') + ' (' + e.anbruch.map(kgText).join(', ') + ')');
     return t.join(', ');
   }
@@ -873,12 +904,29 @@
     aktualisieren();
   }
 
+  function setzePal(an) {
+    S.pal = an;
+    $('palVoll').classList.toggle('aktiv', !an);
+    $('palAnbruch').classList.toggle('aktiv', an);
+    mengeStart();
+    aktualisieren();
+  }
+  /** Anbruchpalette gewählt: im Mengenfeld stehen dann die Säcke auf dieser einen Palette. */
+  function palAn() { return !!(S.pal && S.artikel && S.artikel.verpackung === 'Säcke auf Palette'); }
+  function mengeStart() { $('menge').value = palAn() ? '' : 1; }
+  /** Die Anbruchpalette mit so vielen Säcken auf dem gewählten Platz. */
+  function palTreffer() {
+    var n = Number($('menge').value);
+    return S.platz && S.artikel ? eintragVon(S.platz.code, S.artikel.nr).anbruchPal.filter(function (p) { return p.saecke === n; })[0] : null;
+  }
+
   function sackKg() { return (S.artikel && S.artikel.sackKg) || 25; }
 
   /** Wie viel von der gewählten Sorte (voll oder Anbruchsack mit diesen Kilo) auf dem Platz liegt. */
   function verfuegbar() {
     if (!S.platz || !S.artikel) return 0;
     var e = eintragVon(S.platz.code, S.artikel.nr);
+    if (palAn()) return palTreffer() ? 1 : 0;
     if (!S.anbruch) return e.menge;
     var kg = zahl($('kg').value);
     return e.anbruch.filter(function (k) { return Math.abs(k - kg) < 0.01; }).length;
@@ -893,10 +941,15 @@
     var bereit = !!(S.platz && S.artikel);
     var sack = !!(S.artikel && S.artikel.einheit === 'Sack');
     if (!sack && S.anbruch) { S.anbruch = false; $('artVoll').classList.add('aktiv'); $('artAnbruch').classList.remove('aktiv'); $('kg').value = ''; }
+    var aufPal = !!(S.artikel && S.artikel.verpackung === 'Säcke auf Palette');
+    if (!aufPal && S.pal) { S.pal = false; $('palVoll').classList.add('aktiv'); $('palAnbruch').classList.remove('aktiv'); }
+    var pal = palAn();
+    zeigen($('palBox'), aufPal);
+    $('mengeLabel').textContent = pal ? 'Säcke auf der Anbruchpalette' : 'Menge';
     zeigen($('anbruchBox'), sack);
     zeigen($('kgBox'), !!S.anbruch);
     $('artVoll').textContent = 'Voller Sack (' + kgText(sackKg()) + ')';
-    $('einheit').textContent = S.anbruch ? 'Sack' : S.artikel ? S.artikel.einheit : (S.platz && S.platz.lager === 'Farbenlager' ? 'Sack' : 'Palette');
+    $('einheit').textContent = pal ? 'Säcke' : S.anbruch ? 'Sack' : S.artikel ? S.artikel.einheit : (S.platz && S.platz.lager === 'Farbenlager' ? 'Sack' : 'Palette');
     // Im leeren Formular grauer Hinweis; rot erst, wenn etwas eingetippt aber nicht gewählt wurde
     // oder jemand auf einen grauen Knopf getippt hat
     zeigen($('hinPlatz'), !S.platz);
@@ -912,7 +965,16 @@
     var vorh = verfuegbar();
     var hin = '', hinRot = true;
     var hatAnbruch = bereit && eintragVon(S.platz.code, S.artikel.nr).anbruch.length > 0;
-    if (!ganz || m <= 0) hin = 'Menge muss größer als 0 sein';
+    // Anbruchpalette: zum Einlagern weniger Säcke als auf einer vollen, zum Auslagern genau eine vorhandene
+    var palEinOk = !pal || (mOk && m <= 1000 && !!S.artikel.sackKg && !(S.artikel.saecke && m >= S.artikel.saecke));
+    if (pal) {
+      var palDa = bereit && eintragVon(S.platz.code, S.artikel.nr).anbruchPal.length > 0;
+      if (!$('menge').value.trim()) { hin = 'Bitte Säcke eintragen' + (palDa ? ' oder unten eine Anbruchpalette antippen' : ''); hinRot = !!S.versuch; }
+      else if (!mOk) hin = 'Bitte eine ganze Zahl ab 1 eintragen';
+      else if (!palEinOk && !vorh) hin = S.artikel.sackKg ? (S.artikel.saecke ? 'Eine volle Palette hat ' + S.artikel.saecke + ' Säcke, hier müssen es weniger sein' : 'Das sind zu viele Säcke') : 'Bei diesem Artikel fehlt noch das Sackgewicht';
+      else if (bereit && !vorh && S.versuch === 'Auslagern') hin = 'Auf ' + S.platz.code + ' steht keine Anbruchpalette mit ' + saeckeText(m, true);
+    }
+    else if (!ganz || m <= 0) hin = 'Menge muss größer als 0 sein';
     else if (bereit && S.anbruch && !$('kg').value.trim()) {
       // Anbruch-Modus ohne Auswahl: erst Sack wählen (oder Kilo für einen neuen Sack eintragen)
       hin = hatAnbruch ? 'Bitte Sack wählen' : 'Bitte Kilo eintragen';
@@ -922,7 +984,10 @@
     else if (bereit && S.user && S.user.darfAuslagern && m > vorh && (!S.anbruch || kgOk()) && (vorh > 0 || S.versuch === 'Auslagern')) hin = 'Nur ' + vorh + ' vorhanden (Auslagern nicht möglich)';
     // "2 Paletten = 2.700 kg", bei Kartonagen Stück; bei Einzelsäcken nichts
     var mw = $('mengeWert'), pro = proEinheit(S.artikel), mwText = '', abText = '';
-    if (S.artikel && !sack && mOk) {
+    if (pal) {
+      pro = 1;
+      if (mOk && (palEinOk || vorh)) mwText = 'Anbruchpalette: ' + saeckeText(m) + ' = ' + kgSchoen(vorh ? palTreffer().kg : rund(m * S.artikel.sackKg));
+    } else if (S.artikel && !sack && mOk) {
       if (pro) {
         mwText = m + ' ' + einh(m, S.artikel.einheit) + ' = ' + wertText(S.artikel, rund(m * pro));
         var ab = bereit ? abgang(eintragVon(S.platz.code, S.artikel.nr), m) : 0;
@@ -944,17 +1009,35 @@
     var anbruchOk = !S.anbruch || kgOk();
     zeigen($('hinKg'), !!S.anbruch && !!$('kg').value.trim() && !kgOk());
     $('hinKg').textContent = 'Kilo müssen mehr als 0 und unter ' + kgText(sackKg()) + ' sein';
-    $('btnEin').disabled = S.busy || !bereit || !mOk || !anbruchOk;
-    $('btnAus').disabled = S.busy || !bereit || !mOk || !anbruchOk || m > vorh;
-    $('btnAnf').disabled = S.busy || !bereit || !ganz || m < 0 || !anbruchOk;
+    $('btnEin').disabled = S.busy || !bereit || !mOk || !anbruchOk || !palEinOk;
+    $('btnAus').disabled = S.busy || !bereit || !mOk || !anbruchOk || (pal ? 1 : m) > vorh;
+    $('btnAnf').disabled = S.busy || !bereit || !ganz || m < 0 || !anbruchOk || !palEinOk;
 
     var info = $('aktBestand'), chips = $('kgChips');
     chips.innerHTML = '';
+    $('palChips').innerHTML = '';
     if (bereit) {
       var e = eintragVon(S.platz.code, S.artikel.nr);
       info.textContent = 'Aktuell auf ' + mitName(S.platz) + ': ' + bestandText(e, S.artikel.einheit) + ' ' + S.artikel.name
-        + (wertVon(e) ? ' = ' + wertText(S.artikel, wertVon(e)) : '') + (ohneText(S.artikel, e) ? ', ' + ohneText(S.artikel, e) : '');
+        + (gesamtWert(e) ? ' = ' + wertText(S.artikel, gesamtWert(e)) : '') + (ohneText(S.artikel, e) ? ', ' + ohneText(S.artikel, e) : '');
       zeigen(info, true);
+      if (pal && e.anbruchPal.length) {
+        var tippPal = document.createElement('div');
+        tippPal.className = 'hinweis';
+        tippPal.textContent = 'Auf ' + S.platz.code + ' vorhanden, zum Auslagern antippen:';
+        $('palChips').appendChild(tippPal);
+        e.anbruchPal.forEach(function (p, i) {
+          // Gleiche nur einmal, mit Anzahl
+          var gleich = e.anbruchPal.filter(function (x) { return x.saecke === p.saecke && x.kg === p.kg; }).length;
+          if (i && e.anbruchPal[i - 1].saecke === p.saecke && e.anbruchPal[i - 1].kg === p.kg) return;
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = saeckeText(p.saecke) + ', ' + kgSchoen(p.kg) + (gleich > 1 ? ' (' + gleich + '×)' : '');
+          if (p.saecke === m) b.classList.add('aktiv');
+          b.addEventListener('click', function () { $('menge').value = p.saecke; aktualisieren(); });
+          $('palChips').appendChild(b);
+        });
+      }
       if (S.anbruch) {
         $('kgLabel').textContent = e.anbruch.length
           ? 'Kilo im Anbruchsack (zum Auslagern unten antippen)'
@@ -993,6 +1076,7 @@
       return;
     }
     var vorh = verfuegbar();
+    if (palAn()) { palBuchen(aktion, menge); return; }
     var einheit = S.anbruch ? 'Anbruchsack' : S.artikel.einheit;
     var was = menge + ' ' + einh(menge, einheit) + (S.anbruch ? ' ' + kgText(zahl($('kg').value)) : '');
     // Kilo bzw. Stück dazu, wenn bekannt
@@ -1003,7 +1087,8 @@
       var t = 'Bestand ' + vorh + ' → ' + n + (sack ? '' : ' ' + einh(n, einheit));
       if (!w || e.ohne) return t + '.';
       var danach = rund(wertVon(e) + (aktion === 'Auslagern' ? -w : w));
-      return t + ', ' + (wertText(a, wertVon(e)) || '0') + ' → ' + (wertText(a, danach) || '0') + '.';
+      var dazu = anbruchKg(e);
+      return t + ', ' + (wertText(a, wertVon(e)) || '0') + ' → ' + (wertText(a, danach) || '0') + (dazu ? ', dazu ' + anbruchPalText(e) + ' mit ' + kgSchoen(dazu) : '') + '.';
     }
     var titel, text, warn = '', okKlasse = { Einlagern: 'ein', Auslagern: 'aus', Anfangsbestand: 'anf' }[aktion];
     if (aktion === 'Auslagern') {
@@ -1025,6 +1110,21 @@
     });
   }
 
+  /** Rückfrage für eine Anbruchpalette mit n Säcken. */
+  function palBuchen(aktion, n) {
+    var a = S.artikel, e = eintragVon(S.platz.code, a.nr), da = palTreffer(), raus = aktion === 'Auslagern';
+    if (raus && !da) { meldung('Auf ' + S.platz.code + ' steht keine Anbruchpalette mit ' + saeckeText(n, true) + '.', false); return; }
+    if (aktion === 'Anfangsbestand' && da) { meldung('Diese Anbruchpalette ist auf ' + S.platz.code + ' schon erfasst. Eine zweite gleiche bitte mit „Einlagern“ buchen.', false); return; }
+    var kg = raus ? da.kg : rund(n * a.sackKg), warn = '';
+    var vorher = gesamtWert(e), danach = rund(vorher + (raus ? -kg : kg));
+    var text = 'Anbruchpalette mit ' + saeckeText(n, true) + ' (' + kgSchoen(kg) + ') ' + a.name + (raus ? ' von ' : ' auf ') + mitName(S.platz) + '.' +
+      (e.ohne ? '' : ' Bestand dort ' + (wertText(a, vorher) || '0') + ' → ' + (wertText(a, danach) || '0') + '.');
+    var fremd = S.bestand.filter(function (b) { return b.platz === S.platz.code && b.nr !== a.nr; });
+    if (aktion === 'Einlagern' && fremd.length) warn = 'Achtung: ' + S.platz.code + ' ist schon belegt mit ' + belegtText(S.platz.code) + '. Trotzdem ' + a.name + ' dazu einlagern?';
+    dialog(aktion === 'Anfangsbestand' ? 'Anfangsbestand erfassen' : aktion + ' bestätigen', (aktion === 'Anfangsbestand' ? 'Anfangsbestand' : aktion) + ': ' + text, warn, 'Bestätigen',
+      { Einlagern: 'ein', Auslagern: 'aus', Anfangsbestand: 'anf' }[aktion]).then(function (ja) { if (ja) senden(aktion, n); });
+  }
+
   function senden(aktion, menge) {
     var knopf = { Einlagern: 'btnEin', Auslagern: 'btnAus', Anfangsbestand: 'btnAnf' }[aktion];
     var alt = $(knopf).textContent;
@@ -1033,11 +1133,13 @@
     $(knopf).textContent = 'Wird gebucht …';
     server('buchen', {
       name: S.user.name, pin: S.user.pin, geraet: geraetId(), aktion: aktion,
-      platz: S.platz.code, nr: S.artikel.nr, menge: menge,
+      platz: S.platz.code, nr: S.artikel.nr, menge: palAn() ? 1 : menge,
+      anbruchPalette: palAn(), saecke: palAn() ? menge : '',
       anbruch: !!S.anbruch, kg: $('kg').value
     }).then(function (r) {
       S.versuch = '';
       meldung('✓ ' + r.text + (r.rest ? '. ' + r.rest : ''), true);
+      setzePal(false);
       setzeAnbruch(false);
       $('menge').value = 1;
       feldPlatz.setzen(null);
@@ -1055,6 +1157,7 @@
   // ---------- Bestand und Verlauf ----------
   function ladeBestand() {
     return server('getBestand').then(function (b) {
+      b.forEach(function (e) { e.anbruchPal = e.anbruchPal || []; });
       S.bestand = b;
       zeigeBestand();
       if (feldPlatz) feldPlatz.neuZeigen();
@@ -1081,20 +1184,31 @@
     return w ? '<b>' + esc(w) + '</b><br><span class="klein">' + esc(anzahl) + '</span>' : esc(anzahl);
   }
 
+  /** Gesamtmenge: Kilo von vollen und Anbruchpaletten zusammen, darunter wie viele es sind. */
+  function summenZelle(b) {
+    var n = b.anbruchPal.length;
+    if (!n) return wertZelle(b);
+    var ohne = ohneText(artikelVon(b.nr), b);
+    var zeilen = [n + ' ' + einh(n, 'Anbruchpalette')];
+    if (b.menge > 0) zeilen.unshift(b.menge + ' ' + einh(b.menge, b.einheit) + (ohne ? ', ' + ohne : ''));
+    return '<b>' + esc(kgSchoen(gesamtWert(b))) + '</b><br><span class="klein">' + zeilen.map(esc).join('<br>') + '</span>';
+  }
+
   /** Gesamtmenge je Artikel über alle Plätze, zum Zuklappen. art = 'Material' (Paletten, Octabins) oder 'Kartonagen'. */
   function summen(art, q) {
     var summe = {};
     S.bestand.forEach(function (b) {
       var a = artikelVon(b.nr);
       if (b.einheit === 'Sack' || (art === 'Kartonagen') !== !!(a && a.verpackung === 'Kartonagen') || b.name.toLowerCase().indexOf(q) < 0) return;
-      var e = summe[b.nr] || (summe[b.nr] = { nr: b.nr, name: b.name, einheit: b.einheit, menge: 0, kg: 0, stueck: 0, ohne: 0 });
+      var e = summe[b.nr] || (summe[b.nr] = { nr: b.nr, name: b.name, einheit: b.einheit, menge: 0, kg: 0, stueck: 0, ohne: 0, anbruchPal: [] });
+      e.anbruchPal = e.anbruchPal.concat(b.anbruchPal);
       ['menge', 'kg', 'stueck', 'ohne'].forEach(function (f) { e[f] += b[f] || 0; });
     });
     var liste = Object.keys(summe).map(function (nr) { return summe[nr]; })
       .sort(function (a, b) { return a.name.localeCompare(b.name, 'de', { numeric: true }); });
     if (!liste.length) return '';
     return '<details class="summen" data-art="' + art + '"' + (S.summenZu[art] ? '' : ' open') + '><summary>' + art + ' gesamt</summary><table>' + liste.map(function (e) {
-      return '<tr><td>' + esc(e.name) + '</td><td class="zahl">' + wertZelle(e) + '</td></tr>';
+      return '<tr><td>' + esc(e.name) + '</td><td class="zahl">' + summenZelle(e) + '</td></tr>';
     }).join('') + '</table></details>';
   }
 
@@ -1120,15 +1234,19 @@
         return;
       }
       zeilen.forEach(function (b) {
-        html += '<tr class="tippbar" data-platz="' + esc(p.code) + '" data-nr="' + esc(b.nr) + '"><td>' + esc(b.name) + '</td><td class="zahl">' + (b.einheit === 'Sack' ? (b.menge > 0 ? esc(b.menge + ' ' + b.einheit) : '') : wertZelle(b)) +
+        if (b.menge > 0 || b.anbruch.length) html += '<tr class="tippbar" data-platz="' + esc(p.code) + '" data-nr="' + esc(b.nr) + '"><td>' + esc(b.name) + '</td><td class="zahl">' + (b.einheit === 'Sack' ? (b.menge > 0 ? esc(b.menge + ' ' + b.einheit) : '') : wertZelle(b)) +
           (b.anbruch.length ? (b.menge > 0 ? '<br>' : '') + esc(b.anbruch.length + ' ' + einh(b.anbruch.length, 'Anbruchsack')) +
             '<br><span class="klein">' + esc(b.anbruch.map(kgText).join(', ')) + '</span>' : '') + '</td></tr>';
+        // Jede Anbruchpalette als eigene Zeile; Antippen wählt beim Buchen genau diese
+        b.anbruchPal.forEach(function (p) {
+          html += '<tr class="tippbar" data-platz="' + esc(b.platz) + '" data-nr="' + esc(b.nr) + '" data-saecke="' + p.saecke + '"><td>' + esc(b.name) + '<br><span class="klein">Anbruchpalette, ' + esc(saeckeText(p.saecke)) + '</span></td><td class="zahl"><b>' + esc(kgSchoen(p.kg)) + '</b></td></tr>';
+        });
       });
     });
     $('bestandListe').innerHTML = treffer ? (S.bfilter === 'frei' ? '' : summen('Material', q) + summen('Kartonagen', q)) + html + '</table><p class="klein">Zeile antippen, um dort zu buchen.</p>' : '<p class="klein">Keine Treffer</p>';
   }
 
-  function zumBuchen(platz, nr) {
+  function zumBuchen(platz, nr, saecke) {
     var p = S.stamm.plaetze.filter(function (x) { return x.code === platz; })[0];
     if (!p) { meldung('Lagerplatz ' + platz + ' ist nicht aktiv.', false); return; }
     zeigeTab('buchen');
@@ -1138,6 +1256,9 @@
       var a = S.stamm.artikel.filter(function (x) { return x.nr === nr; })[0];
       if (a) feldArtikel.setzen(a);
     }
+    // Zeile einer Anbruchpalette angetippt: gleich diese wählen, sonst volle Paletten
+    setzePal(!!saecke);
+    if (saecke) { $('menge').value = saecke; aktualisieren(); }
   }
 
   var verlaufDaten = [];
@@ -1166,6 +1287,7 @@
   function gesText(r) {
     var n = Number(r.kgGes || r.stueckGes || 0);
     if (!n) return '';
+    if (r.einheit === 'Anbruchpalette') return ' (' + saeckeText(Number(r.saecke)) + ', ' + kgSchoen(Math.abs(n)) + ')';
     var vz = r.aktion === 'Storno' || r.aktion === 'Anfangsbestand' ? (n > 0 ? '+' : '-') : '';
     return ' (' + vz + (r.stueckGes ? stueckText(Math.abs(n)) : kgSchoen(Math.abs(n))) + ')';
   }
@@ -1533,12 +1655,14 @@
     $('bestandListe').addEventListener('toggle', function (e) { if (e.target.dataset.art) S.summenZu[e.target.dataset.art] = !e.target.open; }, true);
     $('bestandListe').addEventListener('click', function (e) {
       var tr = e.target.closest('tr.tippbar');
-      if (tr) zumBuchen(tr.dataset.platz, tr.dataset.nr);
+      if (tr) zumBuchen(tr.dataset.platz, tr.dataset.nr, tr.dataset.saecke);
     });
     $('verlaufListe').addEventListener('click', function (e) {
       var b = e.target.closest('.stornoBtn');
       if (b) stornoFrage(verlaufDaten[Number(b.dataset.i)]);
     });
+    $('palVoll').addEventListener('click', function () { if (S.pal) setzePal(false); });
+    $('palAnbruch').addEventListener('click', function () { if (!S.pal) setzePal(true); });
     $('artVoll').addEventListener('click', function () { setzeAnbruch(false); });
     $('artAnbruch').addEventListener('click', function () { setzeAnbruch(true); });
     $('kg').addEventListener('input', aktualisieren);
