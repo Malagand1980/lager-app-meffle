@@ -297,6 +297,7 @@
         <div class="hinweis" id="ortVorschau">Steht später in Klammern hinter dem Platz.</div>
         <label for="ortArt">Was wird dort gelagert?</label>
         <select id="ortArt"><option value="Lager">Material auf Paletten und Octabins</option><option value="Verpackung">Kartonagen</option><option value="Farbenlager">Einzelsäcke</option></select>
+        <div class="hinweis versteckt" id="ortArtHinweis"></div>
         <button class="gross primär" id="btnOrt" disabled>Anlegen</button>
         <button class="zweit versteckt" id="ortAbbruch" type="button">Abbrechen, doch nicht ändern</button>
         <p class="klein"><span class="pflicht">*</span> Pflichtfeld. Deaktivieren geht in der Tabelle (Spalte „Aktiv“ auf „nein“).</p>
@@ -553,6 +554,9 @@
       anlegen: function (d) {
         var da = plaetze.filter(function (p) { return p.code === d.alt; })[0];
         if (da) {
+          var m = map();
+          if (d.lager !== da.lager && Object.keys(m).some(function (k) { return m[k] > 0 && k.split('|')[0] === d.alt; })) throw new Error('Auf ' + d.alt + ' liegt noch Ware.');
+          da.lager = d.lager;
           b.forEach(function (r) { if (r.platz === d.alt) r.platz = d.code; });
           da.code = d.code; da.name = d.bezeichnung;
         } else plaetze.push({ code: d.code, name: d.bezeichnung, lager: d.lager });
@@ -1253,7 +1257,6 @@
     S.ortVersuch = false;
     S.ortAlt = p || null;
     $('ortTitel').textContent = p ? 'Lagerort ' + p.code + ' ändern' : 'Lagerort anlegen';
-    $('ortArt').disabled = !!p;
     $('btnOrt').textContent = p ? 'Änderung speichern' : 'Anlegen';
     zeigen($('ortAbbruch'), !!p);
     if (p) { $('ortCode').value = p.code; $('ortBez').value = p.name; $('ortArt').value = p.lager; }
@@ -1268,7 +1271,13 @@
     zeigen($('ortHinweis'), doppelt);
     $('ortVorschau').textContent = code && bez ? 'So steht es in der App: ' + mitName({ code: code, name: bez }) : 'Steht später in Klammern hinter dem Platz.';
     $('ortCode').classList.toggle('fehlt', doppelt || (!code && rotAb('ortCode', S.ortVersuch)));
-    var gleich = !!alt && code === alt.code && bez === alt.name;
+    // Was dort gelagert wird, ist bei vorhandenen Plätzen nur änderbar, solange sie leer sind
+    var liegt = alt ? belegtText(alt.code) : 'frei';
+    if (liegt !== 'frei') $('ortArt').value = alt.lager;
+    $('ortArt').disabled = liegt !== 'frei';
+    $('ortArtHinweis').textContent = 'Erst änderbar, wenn der Platz leer ist. Dort liegt: ' + liegt;
+    zeigen($('ortArtHinweis'), liegt !== 'frei');
+    var gleich = !!alt && code === alt.code && bez === alt.name && $('ortArt').value === alt.lager;
     $('btnOrt').disabled = S.busy || !code || doppelt || gleich;
   }
 
@@ -1291,9 +1300,13 @@
     S.busy = true; $('btnOrt').disabled = true;
     ladeBestand().catch(function () {}).then(function () {
       S.busy = false; ortPruefen();
-      var liegt = belegtText(alt.code);
-      return dialog('Lagerort ändern?', 'Möchtest du den Lagerort „' + mitName(alt) + '“ wirklich in „' + mitName(neu) + '“ ändern?',
-        neu.code !== alt.code ? (liegt === 'frei' ? 'Der Verlauf steht' : 'Dort liegt: ' + liegt + '. Bestand und Verlauf stehen') + ' danach unter ' + neu.code + '.' : '', 'Ändern', '');
+      if ($('btnOrt').disabled) { meldung('Auf ' + alt.code + ' liegt inzwischen Ware.', false); return false; }
+      var liegt = belegtText(alt.code), warn = [];
+      if ($('ortArt').value !== alt.lager) warn.push('Gelagert wird dort künftig: ' + $('ortArt').selectedOptions[0].textContent + '.');
+      if (neu.code !== alt.code) warn.push((liegt === 'frei' ? 'Der Verlauf steht' : 'Dort liegt: ' + liegt + '. Bestand und Verlauf stehen') + ' danach unter ' + neu.code + '.');
+      var gleicherName = mitName(neu) === mitName(alt);
+      return dialog('Lagerort ändern?', 'Möchtest du den Lagerort „' + mitName(alt) + '“ wirklich ' + (gleicherName ? '' : 'in „' + mitName(neu) + '“ ') + 'ändern?',
+        warn.join(' '), 'Ändern', '');
     }).then(function (ja) { if (ja) ortSenden(); });
   }
 
@@ -1484,6 +1497,7 @@
     ['ortCode', 'ortBez'].forEach(function (id) {
       $(id).addEventListener('input', function () { $(id).dataset.beruehrt = '1'; ortPruefen(); });
     });
+    $('ortArt').addEventListener('change', ortPruefen);
     $('btnOrt').addEventListener('click', ortSpeichern);
     $('ortAbbruch').addEventListener('click', function () { ortLeeren(); });
     $('ortSuche').addEventListener('input', zeigeOrte);
