@@ -147,6 +147,10 @@
   .stornoBtn { background: transparent; color: #ffb4a8; border: 1px solid #b85d4d; border-radius: 6px; padding: 6px 8px; font-size: 13px; font-weight: 600; }
   .stornoBtn:disabled { opacity: .4; }
   #dialog { position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .mengeWert { margin-top: 8px; font-size: 17px; font-weight: 700; }
+  .mengeWert.fehlt { font-size: 14px; font-weight: 400; opacity: .75; }
+  details.summen { margin-bottom: 14px; }
+  details.summen summary { cursor: pointer; padding: 8px 4px; font-weight: 700; color: var(--text); }
   #dialog.versteckt { display: none !important; }
   .dlgBox { background: #22292d; border: 1px solid #3c464c; border-radius: 14px; padding: 18px; max-width: 480px; width: 100%; box-shadow: 0 12px 32px rgba(0,0,0,.6); }
   .dlgBox h3 { margin: 0 0 10px; font-size: 20px; }
@@ -211,6 +215,7 @@
           <button type="button" id="plus">+</button>
           <span class="einheit" id="einheit">Palette</span>
         </div>
+        <div class="mengeWert versteckt" id="mengeWert"></div>
         <div class="hinweis warn versteckt" id="hinMenge"></div>
         <div id="anbruchBox" class="versteckt">
           <div class="wahl"><button type="button" id="artVoll" class="aktiv">Voller Sack (25 kg)</button><button type="button" id="artAnbruch">Anbruchsack</button></div>
@@ -371,7 +376,7 @@
   }
 
   // ---------- Zustand ----------
-  var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false };
+  var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenZu: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
   var APP_VERSION = '14';
@@ -388,6 +393,7 @@
     return Number(t.replace(',', '.'));
   }
   function kgSchoen(k) { return Number(k).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' kg'; }
+  function rund(n) { return Math.round(n * 100) / 100; }
   function $(id) { return document.getElementById(id); }
   function zeigen(el, ja) { el.classList.toggle('versteckt', !ja); }
   function esc(s) {
@@ -478,6 +484,24 @@
     'Einzelsäcke': { lager: 'Farbenlager', einheit: 'Sack', anzeige: 'Einzelsäcke (Farbe)', platz: 'Regalplatz', beispiel: 'z. B. Farbkennung' }
   };
 
+  /** Kilo pro Palette/Octabin oder Stück pro Palette (Kartonagen). 0 = nicht eingetragen oder Einzelsäcke. */
+  function proEinheit(a) {
+    if (!a || a.einheit === 'Sack') return 0;
+    return (a.verpackung === 'Kartonagen' ? a.saecke : a.gewicht) || 0;
+  }
+  /** z. B. "2.700 kg" oder "6.000 Stück" bei Kartonagen, leer bei 0. */
+  function wertText(a, n) { return !n ? '' : a && a.verpackung === 'Kartonagen' ? stueckText(n) : kgSchoen(n); }
+  /** Kilo bzw. Stück eines Bestandseintrags. */
+  function wertVon(b) { return b.kg || b.stueck || 0; }
+  /** Bei Material sagen, wenn bei Paletten das Gewicht fehlt. Die Stückzahl der Kartonagen ist freiwillig. */
+  function ohneText(a, b) {
+    if (!b.ohne || (a && a.verpackung === 'Kartonagen')) return '';
+    return b.ohne < b.menge ? 'davon ' + b.ohne + ' ohne Gewicht' : 'ohne Gewicht';
+  }
+  function artikelVon(nr) { return S.stamm.artikel.filter(function (x) { return x.nr === nr; })[0]; }
+  /** Kilo bzw. Stück, die beim Auslagern von m Paletten abgehen (Anteil an dem, was dort liegt). */
+  function abgang(e, m) { return e.ohne || !e.menge ? 0 : m === e.menge ? wertVon(e) : rund(wertVon(e) * m / e.menge); }
+
   // ---------- Demo-Modus: Beispieldaten nur im Speicher dieses Handys ----------
   var DEMO = (function () {
     var plaetze = [
@@ -499,10 +523,12 @@
     ];
     var b = [];
     function jetzt() { var d = new Date(); return d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE').slice(0, 8); }
-    function neu(wer, aktion, platz, nr, menge, einheit, verw, kg) {
+    /** wert = Kilo bzw. Stück dieser Buchung mit Vorzeichen, '' = nicht bekannt. Ohne Angabe: nach dem Artikel. */
+    function neu(wer, aktion, platz, nr, menge, einheit, verw, kg, wert) {
+      if (wert === undefined) wert = proEinheit(art(nr)) ? menge * proEinheit(art(nr)) * (aktion === 'Auslagern' ? -1 : 1) : '';
       var p = plaetze.filter(function (x) { return x.code === platz; })[0];
       b.push({ zeile: b.length + 2, zeit: jetzt(), wer: wer, aktion: aktion, lager: p.lager, platz: platz, nr: nr, name: nr,
-        menge: menge, einheit: einheit, verw: verw || '', kg: kg || '', stornoVon: '', stornoAm: '', stornoZu: '' });
+        menge: menge, einheit: einheit, verw: verw || '', kg: kg || '', wert: wert, stornoVon: '', stornoAm: '', stornoZu: '' });
       return b[b.length - 1];
     }
     neu('Stanley', 'Anfangsbestand', '1', 'ADSTIF', 30, 'Palette');
@@ -519,6 +545,23 @@
       return m;
     }
     function art(nr) { return artikel.filter(function (a) { return a.nr === nr; })[0]; }
+    /** Kilo bzw. Stück eines Artikels auf einem Platz: { n, wert, ohne }, gleich gerechnet wie wertMap_ auf dem Server. */
+    function werte(platz, nr) {
+      var pro = proEinheit(art(nr)), e = { n: 0, wert: 0, ohne: 0 }, nWert = 0;
+      b.forEach(function (r) {
+        if (r.platz !== platz || r.nr !== nr || r.einheit === 'Anbruchsack' || r.einheit === 'Sack') return;
+        var m = r.aktion === 'Auslagern' ? -r.menge : r.menge, w = r.wert === '' && pro ? m * pro : r.wert;
+        e.n += m;
+        if (w !== '') { e.wert += w; nWert += m; }
+      });
+      e.ohne = Math.min(Math.max(e.n - nWert, 0), Math.max(e.n, 0));
+      if (nWert > e.n && e.n > 0) e.wert = e.wert * e.n / nWert;
+      e.wert = rund(e.wert);
+      return e;
+    }
+    function nachtragen(nr, pro) {
+      if (pro) b.forEach(function (r) { if (r.nr === nr && r.wert === '' && r.einheit !== 'Anbruchsack' && r.einheit !== 'Sack') r.wert = rund((r.aktion === 'Auslagern' ? -r.menge : r.menge) * pro); });
+    }
     return {
       getStammdaten: function () { return { plaetze: plaetze.map(function (p) { return { code: p.code, name: p.name, lager: p.lager }; }), artikel: artikel.slice(), mitarbeiter: ['Demo'] }; },
       login: function () { return { name: 'Demo', darfAnfangsbestand: true, darfStammdaten: true, darfMaterial: true, darfEinlagern: true, darfAuslagern: true, admin: true }; },
@@ -527,19 +570,31 @@
         Object.keys(m).forEach(function (k) {
           if (m[k] <= 0) return;
           var t = k.split('|'), id = t[0] + '|' + t[1], a = art(t[1]);
-          var e = l[id] || (l[id] = { platz: t[0], nr: t[1], name: t[1], lager: a.lager, einheit: a.einheit, menge: 0, anbruch: [] });
-          if (t[2] === 'anbruch') { for (var i = 0; i < m[k]; i++) e.anbruch.push(Number(t[3])); } else e.menge += m[k];
+          var e = l[id] || (l[id] = { platz: t[0], nr: t[1], name: t[1], lager: a.lager, einheit: a.einheit, menge: 0, anbruch: [], kg: 0, stueck: 0, ohne: 0 });
+          if (t[2] === 'anbruch') { for (var i = 0; i < m[k]; i++) e.anbruch.push(Number(t[3])); } else {
+            var w = werte(t[0], t[1]);
+            e.menge += m[k];
+            e[a.verpackung === 'Kartonagen' ? 'stueck' : 'kg'] = w.wert;
+            e.ohne = w.ohne;
+          }
         });
         return Object.keys(l).map(function (k) { return l[k]; });
       },
-      getLetzteBuchungen: function (n) { return b.slice(-n).reverse().map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; c.kg = r.kg === '' ? '' : String(r.kg).replace('.', ','); return c; }); },
+      getLetzteBuchungen: function (n) { return b.slice(-n).reverse().map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; c.kg = r.kg === '' ? '' : String(r.kg).replace('.', ','); c[art(r.nr).verpackung === 'Kartonagen' ? 'stueckGes' : 'kgGes'] = r.wert; return c; }); },
       buchen: function (d) {
         var a = art(d.nr), an = !!d.anbruch, kg = an ? zahl(d.kg) : '';
         var r0 = { platz: d.platz, nr: d.nr, einheit: an ? 'Anbruchsack' : a.einheit, kg: kg };
         var vorher = map()[key(r0)] || 0, menge = Number(d.menge);
         if (d.aktion === 'Auslagern' && menge > vorher) throw new Error('Nur ' + vorher + ' vorhanden.');
         var bm = d.aktion === 'Anfangsbestand' ? menge - vorher : menge;
-        neu('Demo', d.aktion, d.platz, d.nr, bm, r0.einheit, '', kg);
+        var pro = proEinheit(a), wert = '';
+        nachtragen(a.nr, pro);
+        var alt = werte(d.platz, d.nr);
+        if (a.einheit !== 'Sack') {
+          if (d.aktion === 'Auslagern') wert = alt.ohne || !alt.wert ? '' : menge === vorher ? -alt.wert : -rund(alt.wert * menge / vorher);
+          else if (pro) wert = rund(menge * pro - (d.aktion === 'Anfangsbestand' ? alt.wert : 0));
+        }
+        neu('Demo', d.aktion, d.platz, d.nr, bm, r0.einheit, '', kg, wert);
         return { ok: true, text: (d.aktion === 'Anfangsbestand' ? 'Bestand gesetzt auf ' + menge : d.aktion + ': ' + menge + ' ' + einh(menge, r0.einheit) + ' ' + a.name + ' auf ' + d.platz) + ' (Demo, nicht gespeichert)', rest: '' };
       },
       stornieren: function (d) {
@@ -547,7 +602,9 @@
         if (!r || r.aktion === 'Storno' || r.stornoVon) throw new Error('Nicht möglich.');
         var gegen = -(r.aktion === 'Auslagern' ? -r.menge : r.menge);
         if ((map()[key(r)] || 0) + gegen < 0) throw new Error('Storno nicht möglich: zu wenig Bestand.');
-        var s = neu('Demo', 'Storno', r.platz, r.nr, gegen, r.einheit, '', r.kg);
+        nachtragen(r.nr, proEinheit(art(r.nr)));
+        var alt = werte(r.platz, r.nr), leer = r.wert !== '' && alt.n + gegen === 0 && !alt.ohne;
+        var s = neu('Demo', 'Storno', r.platz, r.nr, gegen, r.einheit, '', r.kg, r.wert === '' ? '' : leer ? -alt.wert : -r.wert);
         s.stornoZu = r.zeile; r.stornoVon = 'Demo'; r.stornoAm = jetzt();
         return { ok: true, text: 'Storniert (Demo, nicht gespeichert)' };
       },
@@ -569,7 +626,10 @@
           throw new Error('Von ' + alt.nr + ' liegt noch Bestand im Lager. Die Verpackung lässt sich erst ändern, wenn er ausgelagert ist.');
         }
         if (alt) artikel[artikel.indexOf(alt)] = neuM; else artikel.push(neuM);
-        return { ok: true, text: neuM.name + (alt ? ' geändert' : ' angelegt') + ' (Demo, nicht gespeichert)' };
+        var proAlt = alt && alt.einheit === neuM.einheit && (!alt.verpackung || alt.verpackung === neuM.verpackung) ? proEinheit(alt) : 0;
+        nachtragen(neuM.nr, proAlt || proEinheit(neuM));
+        var bleibt = proAlt && proAlt !== proEinheit(neuM) && Object.keys(map()).some(function (k) { return m[k] > 0 && k.split('|')[1] === neuM.nr; });
+        return { ok: true, text: neuM.name + (alt ? ' geändert' : ' angelegt') + (bleibt ? '. Was schon im Lager liegt, behält die alte Angabe' : '') + ' (Demo, nicht gespeichert)' };
       }
     };
   })();
@@ -745,7 +805,8 @@
       function (p) {
         if (platzFilterAktiv()) {
           // z. B. "D1 – PP schwarz 9005 (12 Säcke)"
-          var bt = bestandText(eintragVon(p.code, S.artikel.nr), S.artikel.einheit);
+          var ein = eintragVon(p.code, S.artikel.nr);
+          var bt = bestandText(ein, S.artikel.einheit) + (wertVon(ein) ? ', ' + wertText(S.artikel, wertVon(ein)) : '');
           var sub = S.artikel.name + ' (' + bt + ')';
           return { titel: mitName(p), kurz: p.code, sub: sub, text: mitName(p) + ' – ' + sub };
         }
@@ -859,6 +920,18 @@
     }
     // "Nur X vorhanden" nur, wenn wirklich zu viel da steht (oder jemand Auslagern wollte)
     else if (bereit && S.user && S.user.darfAuslagern && m > vorh && (!S.anbruch || kgOk()) && (vorh > 0 || S.versuch === 'Auslagern')) hin = 'Nur ' + vorh + ' vorhanden (Auslagern nicht möglich)';
+    // "2 Paletten = 2.700 kg", bei Kartonagen Stück; bei Einzelsäcken nichts
+    var mw = $('mengeWert'), pro = proEinheit(S.artikel), mwText = '', abText = '';
+    if (S.artikel && !sack && mOk) {
+      if (pro) {
+        mwText = m + ' ' + einh(m, S.artikel.einheit) + ' = ' + wertText(S.artikel, rund(m * pro));
+        var ab = bereit ? abgang(eintragVon(S.platz.code, S.artikel.nr), m) : 0;
+        if (ab && m <= vorh && Math.abs(ab - m * pro) > 0.01) abText = ' (beim Auslagern ' + wertText(S.artikel, ab) + ', weil dort noch Ware mit anderer Angabe liegt)';
+      } else if (S.artikel.verpackung !== 'Kartonagen') mwText = 'Kein Gewicht eingetragen, darum ohne Kilo';
+    }
+    mw.textContent = mwText + abText;
+    mw.classList.toggle('fehlt', !pro);
+    zeigen(mw, !!mwText);
     $('hinMenge').textContent = hin;
     $('hinMenge').classList.toggle('warn', hinRot);
     zeigen($('hinMenge'), !!hin);
@@ -880,7 +953,7 @@
     if (bereit) {
       var e = eintragVon(S.platz.code, S.artikel.nr);
       info.textContent = 'Aktuell auf ' + mitName(S.platz) + ': ' + bestandText(e, S.artikel.einheit) + ' ' + S.artikel.name
-        + (stueck(S.artikel.nr, e.menge) ? ' = ' + stueckText(stueck(S.artikel.nr, e.menge)) : '');
+        + (wertVon(e) ? ' = ' + wertText(S.artikel, wertVon(e)) : '') + (ohneText(S.artikel, e) ? ', ' + ohneText(S.artikel, e) : '');
       zeigen(info, true);
       if (S.anbruch) {
         $('kgLabel').textContent = e.anbruch.length
@@ -922,18 +995,28 @@
     var vorh = verfuegbar();
     var einheit = S.anbruch ? 'Anbruchsack' : S.artikel.einheit;
     var was = menge + ' ' + einh(menge, einheit) + (S.anbruch ? ' ' + kgText(zahl($('kg').value)) : '');
+    // Kilo bzw. Stück dazu, wenn bekannt
+    var a = S.artikel, e = eintragVon(S.platz.code, a.nr), sack = a.einheit === 'Sack';
+    var w = sack ? 0 : aktion === 'Auslagern' ? abgang(e, menge) : rund(menge * proEinheit(a));
+    if (w) was += ' (' + wertText(a, w) + ')';
+    function stand(n) {
+      var t = 'Bestand ' + vorh + ' → ' + n + (sack ? '' : ' ' + einh(n, einheit));
+      if (!w || e.ohne) return t + '.';
+      var danach = rund(wertVon(e) + (aktion === 'Auslagern' ? -w : w));
+      return t + ', ' + (wertText(a, wertVon(e)) || '0') + ' → ' + (wertText(a, danach) || '0') + '.';
+    }
     var titel, text, warn = '', okKlasse = { Einlagern: 'ein', Auslagern: 'aus', Anfangsbestand: 'anf' }[aktion];
     if (aktion === 'Auslagern') {
       titel = 'Auslagern bestätigen';
-      text = 'Auslagern: ' + was + ' ' + S.artikel.name + ' von ' + mitName(S.platz) + '. Bestand ' + vorh + ' → ' + (vorh - menge) + '.';
+      text = 'Auslagern: ' + was + ' ' + S.artikel.name + ' von ' + mitName(S.platz) + '. ' + stand(vorh - menge);
     } else if (aktion === 'Einlagern') {
       titel = 'Einlagern bestätigen';
-      text = 'Einlagern: ' + was + ' ' + S.artikel.name + ' auf ' + mitName(S.platz) + '. Bestand ' + vorh + ' → ' + (vorh + menge) + '.';
+      text = 'Einlagern: ' + was + ' ' + S.artikel.name + ' auf ' + mitName(S.platz) + '. ' + stand(vorh + menge);
       var fremd = S.bestand.filter(function (b) { return b.platz === S.platz.code && b.nr !== S.artikel.nr; });
       if (fremd.length) warn = 'Achtung: ' + S.platz.code + ' ist schon belegt mit ' + belegtText(S.platz.code) + '. Trotzdem ' + S.artikel.name + ' dazu einlagern?';
     } else {
       titel = 'Anfangsbestand setzen';
-      text = 'Bestand ' + S.artikel.name + ' auf ' + mitName(S.platz) + ' wird auf genau ' + was + ' gesetzt. Bisher: ' + vorh + '.';
+      text = 'Bestand ' + S.artikel.name + ' auf ' + mitName(S.platz) + ' wird auf genau ' + was + ' gesetzt. Bisher: ' + vorh + (!sack && wertVon(e) ? ' (' + wertText(a, wertVon(e)) + ')' : '') + '.';
       warn = 'Achtung: Der Bestand wird absolut gesetzt. Die bisherige Menge auf diesem Platz für diesen Artikel wird dabei ersetzt, nicht dazugezählt.';
     }
     dialog(titel, text, warn, 'Bestätigen', okKlasse).then(function (ja) {
@@ -989,27 +1072,30 @@
     window.scrollTo(0, 0);
   }
 
-  /** Kartonagen: Stück auf so vielen Paletten, 0 wenn keine Stückzahl eingetragen ist. */
-  function stueck(nr, paletten) {
-    var a = S.stamm.artikel.filter(function (x) { return x.nr === nr; })[0];
-    return a && a.verpackung === 'Kartonagen' ? (a.saecke || 0) * paletten : 0;
-  }
   function stueckText(n) { return n.toLocaleString('de-DE') + ' Stück'; }
 
-  /** Summe je Kartonage über alle Plätze. Ohne Stückzahl beim Artikel nur die Paletten. */
-  function kartonSummen(q) {
+  /** Rechte Spalte im Bestand: bei Material zuerst die Kilo, darunter die Paletten bzw. Octabins, bei Kartonagen die Stück. */
+  function wertZelle(b) {
+    var a = artikelVon(b.nr), w = wertText(a, wertVon(b)), ohne = ohneText(a, b);
+    var anzahl = b.menge + ' ' + einh(b.menge, b.einheit) + (ohne ? ', ' + ohne : '');
+    return w ? '<b>' + esc(w) + '</b><br><span class="klein">' + esc(anzahl) + '</span>' : esc(anzahl);
+  }
+
+  /** Gesamtmenge je Artikel über alle Plätze, zum Zuklappen. art = 'Material' (Paletten, Octabins) oder 'Kartonagen'. */
+  function summen(art, q) {
     var summe = {};
     S.bestand.forEach(function (b) {
-      var a = S.stamm.artikel.filter(function (x) { return x.nr === b.nr; })[0];
-      if (!a || a.verpackung !== 'Kartonagen' || b.name.toLowerCase().indexOf(q) < 0) return;
-      summe[b.nr] = (summe[b.nr] || 0) + b.menge;
+      var a = artikelVon(b.nr);
+      if (b.einheit === 'Sack' || (art === 'Kartonagen') !== !!(a && a.verpackung === 'Kartonagen') || b.name.toLowerCase().indexOf(q) < 0) return;
+      var e = summe[b.nr] || (summe[b.nr] = { nr: b.nr, name: b.name, einheit: b.einheit, menge: 0, kg: 0, stueck: 0, ohne: 0 });
+      ['menge', 'kg', 'stueck', 'ohne'].forEach(function (f) { e[f] += b[f] || 0; });
     });
-    var namen = Object.keys(summe).sort(function (a, b) { return a.localeCompare(b, 'de', { numeric: true }); });
-    if (!namen.length) return '';
-    return '<table id="kartonSummen"><tr class="gruppe"><td colspan="2">Kartonagen gesamt</td></tr>' + namen.map(function (nr) {
-      var st = stueck(nr, summe[nr]);
-      return '<tr><td>' + esc(nr) + '</td><td class="zahl">' + (st ? esc(stueckText(st)) + '<br><span class="klein">' : '') + esc(summe[nr] + ' ' + einh(summe[nr], 'Palette')) + (st ? '</span>' : '') + '</td></tr>';
-    }).join('') + '</table><div style="height:14px"></div>';
+    var liste = Object.keys(summe).map(function (nr) { return summe[nr]; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, 'de', { numeric: true }); });
+    if (!liste.length) return '';
+    return '<details class="summen" data-art="' + art + '"' + (S.summenZu[art] ? '' : ' open') + '><summary>' + art + ' gesamt</summary><table>' + liste.map(function (e) {
+      return '<tr><td>' + esc(e.name) + '</td><td class="zahl">' + wertZelle(e) + '</td></tr>';
+    }).join('') + '</table></details>';
   }
 
   function zeigeBestand() {
@@ -1034,13 +1120,12 @@
         return;
       }
       zeilen.forEach(function (b) {
-        html += '<tr class="tippbar" data-platz="' + esc(p.code) + '" data-nr="' + esc(b.nr) + '"><td>' + esc(b.name) + '</td><td class="zahl">' + (b.menge > 0 ? esc(b.menge) + ' ' + esc(einh(b.menge, b.einheit)) : '') +
-          (stueck(b.nr, b.menge) ? '<br><span class="klein">' + esc(stueckText(stueck(b.nr, b.menge))) + '</span>' : '') +
+        html += '<tr class="tippbar" data-platz="' + esc(p.code) + '" data-nr="' + esc(b.nr) + '"><td>' + esc(b.name) + '</td><td class="zahl">' + (b.einheit === 'Sack' ? (b.menge > 0 ? esc(b.menge + ' ' + b.einheit) : '') : wertZelle(b)) +
           (b.anbruch.length ? (b.menge > 0 ? '<br>' : '') + esc(b.anbruch.length + ' ' + einh(b.anbruch.length, 'Anbruchsack')) +
             '<br><span class="klein">' + esc(b.anbruch.map(kgText).join(', ')) + '</span>' : '') + '</td></tr>';
       });
     });
-    $('bestandListe').innerHTML = treffer ? (S.bfilter === 'frei' ? '' : kartonSummen(q)) + html + '</table><p class="klein">Zeile antippen, um dort zu buchen.</p>' : '<p class="klein">Keine Treffer</p>';
+    $('bestandListe').innerHTML = treffer ? (S.bfilter === 'frei' ? '' : summen('Material', q) + summen('Kartonagen', q)) + html + '</table><p class="klein">Zeile antippen, um dort zu buchen.</p>' : '<p class="klein">Keine Treffer</p>';
   }
 
   function zumBuchen(platz, nr) {
@@ -1067,7 +1152,7 @@
         var mengeTxt = (r.aktion === 'Storno' || r.aktion === 'Anfangsbestand') && m > 0 ? '+' + r.menge : r.menge;
         var darf = r.aktion !== 'Storno' && !r.stornoVon && S.user && (r.wer === S.user.name || S.user.admin);
         return '<tr class="' + (r.stornoVon ? 'storniert' : '') + '"><td><b style="color:' + (farbe[r.aktion] || '#fff') + '">' + esc(r.aktion) + '</b> ' +
-          esc(mengeTxt) + ' ' + esc(einh(m, r.einheit)) + (r.kg ? ' ' + esc(kgText(r.kg)) : '') + ' ' + esc(r.name) +
+          esc(mengeTxt) + ' ' + esc(einh(m, r.einheit)) + (r.kg ? ' ' + esc(kgText(r.kg)) : '') + ' ' + esc(r.name) + esc(gesText(r)) +
           (r.verw ? ' <span class="klein">für ' + esc(r.verw) + '</span>' : '') +
           '<br><span class="klein">' + esc(platzText(r.platz)) + ' · ' + esc(r.wer) + ' · ' + esc(r.zeit) + '</span>' +
           (r.stornoVon ? '<br><span class="stornoTag">storniert von ' + esc(r.stornoVon) + ' am ' + esc(r.stornoAm) + '</span>' : '') +
@@ -1077,9 +1162,17 @@
     }).catch(function (e) { $('verlaufListe').innerHTML = '<p class="klein">' + esc(e.message) + '</p>'; });
   }
 
+  /** Kilo bzw. Stück einer Buchung, z. B. " (2.700 kg)"; Minus nur, wo auch die Menge ein Vorzeichen hat. */
+  function gesText(r) {
+    var n = Number(r.kgGes || r.stueckGes || 0);
+    if (!n) return '';
+    var vz = r.aktion === 'Storno' || r.aktion === 'Anfangsbestand' ? (n > 0 ? '+' : '-') : '';
+    return ' (' + vz + (r.stueckGes ? stueckText(Math.abs(n)) : kgSchoen(Math.abs(n))) + ')';
+  }
+
   function stornoFrage(r) {
     var m = Number(String(r.menge).replace(',', '.'));
-    var text = r.aktion + ' ' + r.menge + ' ' + einh(m, r.einheit) + (r.kg ? ' ' + kgText(r.kg) : '') + ' ' + r.name + ' auf ' + r.platz + ' vom ' + r.zeit + ' (' + r.wer + ') wird rückgängig gemacht.';
+    var text = r.aktion + ' ' + r.menge + ' ' + einh(m, r.einheit) + (r.kg ? ' ' + kgText(r.kg) : '') + ' ' + r.name + gesText(r) + ' auf ' + r.platz + ' vom ' + r.zeit + ' (' + r.wer + ') wird rückgängig gemacht.';
     dialog('Buchung stornieren?', text, 'Es wird eine Gegenbuchung gespeichert. Die ursprüngliche Buchung bleibt sichtbar und wird als storniert markiert.', 'Stornieren', 'aus')
       .then(function (ja) {
         if (!ja) return;
@@ -1436,6 +1529,8 @@
         zeigeBestand();
       });
     });
+    // Merken, ob eine Gesamtliste zugeklappt ist, sonst geht sie beim nächsten Laden wieder auf
+    $('bestandListe').addEventListener('toggle', function (e) { if (e.target.dataset.art) S.summenZu[e.target.dataset.art] = !e.target.open; }, true);
     $('bestandListe').addEventListener('click', function (e) {
       var tr = e.target.closest('tr.tippbar');
       if (tr) zumBuchen(tr.dataset.platz, tr.dataset.nr);
