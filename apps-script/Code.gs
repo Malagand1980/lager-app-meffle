@@ -160,24 +160,38 @@ var RECHTE = {
   'Admin': 'admin'
 };
 
-/** Prüft Name (Spalte A), PIN (Spalte B) und Aktiv (Spalte D) und liefert die Rechte. */
-function mitarbeiterPruefen_(name, pin) {
+/**
+ * Blatt Mitarbeiter: Überschriften und Zeilen, in einem Zug gelesen, damit beides zusammenpasst.
+ * Fest sind nur A Name und B PIN, alles andere wird nach der Überschrift gesucht.
+ */
+function mitarbeiterBlatt_() {
   var sh = blatt_(BLATT.MITARBEITER);
-  // Überschriften und Zeilen in einem Zug lesen, damit beides zusammenpasst
   var werte = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getDisplayValues();
   var kopf = werte[0].map(function (k) { return String(k).trim().toLowerCase(); });
-  for (var i = 1; i < werte.length; i++) {
-    var r = werte[i];
-    if (r[0].trim() !== String(name).trim() || !istJa_(r[3])) continue;
-    if (!r[0].trim() || r[1].trim() !== String(pin).trim()) break;
-    var ma = { name: r[0].trim() };
-    Object.keys(RECHTE).forEach(function (titel) {
-      var sp = kopf.indexOf(titel.toLowerCase());
-      ma[RECHTE[titel]] = sp >= 0 && kopf.lastIndexOf(titel.toLowerCase()) === sp && istJa_(r[sp]);
-    });
-    return ma;
+  /** Spalte zu einer Überschrift, -1 wenn sie fehlt oder doppelt dasteht. */
+  function spalte(titel) {
+    var sp = kopf.indexOf(titel.toLowerCase());
+    return kopf.lastIndexOf(titel.toLowerCase()) === sp ? sp : -1;
   }
-  throw new Error('Name oder PIN ist falsch.');
+  var aktiv = spalte('Aktiv');
+  if (aktiv < 0) throw new Error('Im Blatt Mitarbeiter muss die Überschrift „Aktiv“ genau einmal stehen.');
+  return {
+    spalte: spalte,
+    aktive: werte.slice(1).filter(function (r) { return r[0].trim() && istJa_(r[aktiv]); })
+  };
+}
+
+/** Prüft Name, PIN und Aktiv und liefert die Rechte. */
+function mitarbeiterPruefen_(name, pin) {
+  var blatt = mitarbeiterBlatt_();
+  var r = blatt.aktive.filter(function (z) { return z[0].trim() === String(name).trim(); })[0];
+  if (!r || r[1].trim() !== String(pin).trim()) throw new Error('Name oder PIN ist falsch.');
+  var ma = { name: r[0].trim() };
+  Object.keys(RECHTE).forEach(function (titel) {
+    var sp = blatt.spalte(titel);
+    ma[RECHTE[titel]] = sp >= 0 && istJa_(r[sp]);
+  });
+  return ma;
 }
 
 /** Zahl lesen: "12,5", "12.5" und mit Tausenderpunkt "1.350" oder "1.350,5". */
@@ -395,8 +409,7 @@ function getStammdaten() {
     // Steht ein Name in beiden Blättern, gilt das Blatt Kartonagen
     .filter(function (a) { return !kartons.some(function (k) { return k.nr === a.nr; }); })
     .concat(kartons);
-  var mitarbeiter = zeilen_(BLATT.MITARBEITER, 4)
-    .filter(function (r) { return istJa_(r[3]); })
+  var mitarbeiter = mitarbeiterBlatt_().aktive
     .map(function (r) { return r[0].trim(); });
   return { plaetze: plaetze, artikel: artikel, mitarbeiter: mitarbeiter };
 }
