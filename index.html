@@ -156,6 +156,7 @@
   .stornoBtn:disabled { opacity: .4; }
   #dialog { position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; }
   .mengeWert { margin-top: 8px; font-size: 17px; font-weight: 700; }
+  .falsch { display: inline-block; margin-top: 4px; padding: 4px 8px; border: 2px solid #e0533f; border-radius: 8px; color: #ffb4a8; font-size: 14px; }
   .mengeWert.fehlt { font-size: 14px; font-weight: 400; opacity: .75; }
   .platzKasten { border: 2px solid #dfe5e8; border-radius: 10px; overflow: hidden; margin-bottom: 14px; }
   .platzKasten tr:last-child td { border-bottom: 0; }
@@ -401,7 +402,7 @@
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenAuf: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.9';
+  var APP_VERSION = '2.10';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
@@ -1141,11 +1142,13 @@
     // Im leeren Formular grauer Hinweis; rot erst, wenn etwas eingetippt aber nicht gewählt wurde
     // oder jemand auf einen grauen Knopf getippt hat
     zeigen($('hinPlatz'), !S.platz);
-    zeigen($('hinArtikel'), !S.artikel);
+    var falsch = matWiderspruch(S.artikel);
+    zeigen($('hinArtikel'), !S.artikel || !!falsch);
+    $('hinArtikel').textContent = falsch ? 'Palettenangaben passen nicht zusammen: ' + falsch + '. Bitte prüfen lassen.' : 'Bitte aus der Liste wählen';
     var nirgends = platzFilterAktiv() && !passendePlaetze().length;
     $('hinPlatz').textContent = nirgends ? 'Artikel noch nirgends eingelagert – bitte zuerst Lagerplatz wählen' : 'Bitte aus der Liste wählen';
     $('hinPlatz').classList.toggle('warn', !S.platz && (!!(feldPlatz && feldPlatz.offen) || !!S.versuch));
-    $('hinArtikel').classList.toggle('warn', !S.artikel && (!!(feldArtikel && feldArtikel.offen) || !!S.versuch));
+    $('hinArtikel').classList.toggle('warn', !!falsch || !S.artikel && (!!(feldArtikel && feldArtikel.offen) || !!S.versuch));
 
     var m = Number(String($('menge').value).trim());
     var ganz = Math.floor(m) === m;
@@ -1332,7 +1335,7 @@
         (e.octabins.map(function (o) { return o.n + (o.kg ? ' × ' + kgSchoen(o.kg) : ' ohne Gewicht'); }).join(', ') || '0') + '.';
       warn = 'Achtung: Alle bisherigen Octabins dieses Artikels auf dem Platz werden ersetzt, auch die mit anderem Gewicht. Octabins mit anderem Gewicht danach mit „Einlagern“ dazubuchen.';
     }
-    dialog(titel, text, warn, 'Bestätigen', okKlasse).then(function (ja) {
+    dialog(titel, text, mitWiderspruch(a, warn), 'Bestätigen', okKlasse).then(function (ja) {
       if (!ja) return;
       senden(aktion, menge);
     });
@@ -1361,7 +1364,7 @@
     }
     var fremd = S.bestand.filter(function (b) { return b.platz === S.platz.code && b.nr !== a.nr; });
     if (aktion === 'Einlagern' && fremd.length) warn = 'Achtung: ' + S.platz.code + ' ist schon belegt mit ' + belegtText(S.platz.code) + '. Trotzdem ' + a.name + ' dazu einlagern?';
-    dialog(aktion === 'Anfangsbestand' ? 'Anfangsbestand erfassen' : aktion + ' bestätigen', (aktion === 'Anfangsbestand' ? 'Anfangsbestand' : aktion) + ': ' + text, warn, 'Bestätigen',
+    dialog(aktion === 'Anfangsbestand' ? 'Anfangsbestand erfassen' : aktion + ' bestätigen', (aktion === 'Anfangsbestand' ? 'Anfangsbestand' : aktion) + ': ' + text, mitWiderspruch(a, warn), 'Bestätigen',
       { Einlagern: 'ein', Auslagern: 'aus', Anfangsbestand: 'anf' }[aktion]).then(function (ja) { if (ja) senden(aktion, n); });
   }
 
@@ -1598,7 +1601,7 @@
       $('matSack').value = zahlFeld(m.sackKg);
       $('matAnzahl').value = zahlFeld(m.saecke);
       $('matGewicht').value = zahlFeld(m.gewicht);
-      if (m.saecke && m.verpackung === 'Säcke auf Palette') S.matRechnet = 'matGewicht';
+      if (m.saecke && m.verpackung === 'Säcke auf Palette' && !matWiderspruch(m)) S.matRechnet = 'matGewicht';
     }
     matPruefen();
   }
@@ -1638,15 +1641,18 @@
     var sack = zahl($('matSack').value), anz = zahl($('matAnzahl').value), kg = zahl($('matGewicht').value);
     var sackOk = !(aufPal || einzeln) || (sack > 0 && sack <= 1500);
     var hatKg = !!$('matGewicht').value.trim(), hatAnz = !!$('matAnzahl').value.trim();
-    var fehler = '', rechnung = '', gewichtOk = true, anzahlOk = true;
+    var fehler = '', rechnung = '', gewichtOk = true, anzahlOk = true, passtNicht = false;
     if (aufPal) {
       anzahlOk = hatAnz && anz > 0 && Math.abs(anz - Math.round(anz)) < 0.0001;
       gewichtOk = hatKg && kg > 0 && kg <= 5000;
       if (sackOk && hatKg && kg > 0 && Math.abs(kg / sack - Math.round(kg / sack)) >= 0.0001) {
-        anzahlOk = false;
+        anzahlOk = false; passtNicht = true;
         fehler = kgSchoen(kg) + ' geteilt durch ' + kgSchoen(sack) + ' ergibt keine ganze Zahl von Säcken. Bitte Sackgewicht oder Palettengewicht prüfen.';
       } else if (hatAnz && !anzahlOk) fehler = 'Säcke pro Palette muss eine ganze Zahl ab 1 sein.';
-      else if (sackOk && anzahlOk && gewichtOk) rechnung = Math.round(anz) + ' Säcke × ' + kgSchoen(sack) + ' = ' + kgSchoen(kg) + ' pro Palette';
+      else if (sackOk && anzahlOk && gewichtOk && Math.abs(Math.round(anz) * sack - kg) > 0.01) {
+        passtNicht = true;
+        fehler = 'Passt nicht zusammen: ' + Math.round(anz) + ' Säcke × ' + kgSchoen(sack) + ' = ' + kgSchoen(rund(Math.round(anz) * sack)) + ', eingetragen sind aber ' + kgSchoen(kg) + '. Entweder stimmen die Säcke pro Palette nicht oder das Gewicht der Palette. Bitte das falsche Feld ändern.';
+      } else if (sackOk && anzahlOk && gewichtOk) rechnung = Math.round(anz) + ' Säcke × ' + kgSchoen(sack) + ' = ' + kgSchoen(kg) + ' pro Palette';
     } else if (karton) {
       anzahlOk = !hatAnz || (anz >= 1 && anz <= 100000 && Math.floor(anz) === anz);
       if (!anzahlOk) fehler = 'Die Stückzahl muss eine ganze Zahl ab 1 sein.';
@@ -1664,9 +1670,26 @@
     $('matName').classList.toggle('fehlt', doppelt || (!name && rotAb('matName', S.matVersuch)));
     $('matVerp').classList.toggle('fehlt', !verp && S.matVersuch);
     $('matSack').classList.toggle('fehlt', !sackOk && rotAb('matSack', S.matVersuch));
-    $('matAnzahl').classList.toggle('fehlt', !anzahlOk && (hatAnz || S.matVersuch));
-    $('matGewicht').classList.toggle('fehlt', !gewichtOk && (hatKg || S.matVersuch));
-    $('btnMat').disabled = S.busy || !name || doppelt || !verp || !sackOk || !anzahlOk || !gewichtOk;
+    $('matAnzahl').classList.toggle('fehlt', passtNicht || (!anzahlOk && (hatAnz || S.matVersuch)));
+    $('matGewicht').classList.toggle('fehlt', passtNicht || (!gewichtOk && (hatKg || S.matVersuch)));
+    $('btnMat').disabled = S.busy || !name || doppelt || !verp || !sackOk || !anzahlOk || !gewichtOk || passtNicht;
+  }
+
+  /**
+   * Passen Säcke pro Palette, Sackgewicht und Palettengewicht zusammen? Sonst der Grund als Text.
+   * In der App kann das nicht entstehen, nur wenn jemand direkt in der Tabelle etwas Falsches einträgt.
+   */
+  function matWiderspruch(a) {
+    if (!a || a.verpackung !== 'Säcke auf Palette' || !a.sackKg) return '';
+    if (!a.saecke) return a.gewicht ? kgSchoen(a.gewicht) + ' geteilt durch ' + kgSchoen(a.sackKg) + ' ergibt keine ganze Zahl von Säcken' : '';
+    if (Math.abs(a.saecke - Math.round(a.saecke)) >= 0.0001) return 'Säcke pro Palette ist keine ganze Zahl';
+    var soll = rund(a.saecke * a.sackKg);
+    return Math.abs(soll - a.gewicht) > 0.01 ? saeckeText(a.saecke) + ' × ' + kgSchoen(a.sackKg) + ' = ' + kgSchoen(soll) + ', eingetragen sind aber ' + kgSchoen(a.gewicht) : '';
+  }
+  /** Warnung vor dem Buchen, steht vor einer anderen Warnung. */
+  function mitWiderspruch(a, warn) {
+    var w = matWiderspruch(a);
+    return w ? 'Achtung: Die Palettenangaben passen nicht zusammen. ' + w + '. Bitte vorher prüfen lassen, sonst stimmt der Bestand nicht.' + (warn ? ' ' + warn : '') : warn;
   }
 
   function matText(a) {
@@ -1679,23 +1702,25 @@
   }
 
   /** Fehlt noch eine Pflichtangabe? Ohne Verpackung lässt sich der Artikel nicht buchen. */
-  function matOffen(a) { return !a.verpackung || (a.verpackung === 'Säcke auf Palette' && !a.saecke); }
+  function matOffen(a) { return !a.verpackung || !!matWiderspruch(a) || (a.verpackung === 'Säcke auf Palette' && !a.saecke); }
 
   function zeigeMaterial() {
     var offen = S.stamm.artikel.filter(matOffen).length;
     if (!offen) S.nurOffene = false;
-    $('matNurOffene').textContent = S.nurOffene ? 'Alle Artikel zeigen' : 'Nur unvollständige zeigen (' + offen + ')';
+    $('matNurOffene').textContent = S.nurOffene ? 'Alle Artikel zeigen' : 'Nur unvollständige oder falsche zeigen (' + offen + ')';
     zeigen($('matNurOffene'), offen > 0);
     var q = $('matSuche').value.trim().toLowerCase();
     var l = S.stamm.artikel.filter(function (a) { return a.name.toLowerCase().indexOf(q) >= 0 && (!S.nurOffene || matOffen(a)); })
       .sort(function (a, b) { return a.name.localeCompare(b.name, 'de', { numeric: true }); });
     var gruppe = '';
-    l.sort(function (a, b) { return (a.lager === 'Verpackung') - (b.lager === 'Verpackung'); });
+    // Widersprüchliche Angaben ganz oben, dann Material, dann Kartonagen
+    function rang(a) { return matWiderspruch(a) ? 0 : a.lager === 'Verpackung' ? 2 : 1; }
+    l.sort(function (a, b) { return rang(a) - rang(b); });
     $('matListe').innerHTML = l.length ? '<table>' + l.map(function (a) {
-      var g = a.lager === 'Verpackung' ? 'Kartonagen' : 'Material';
+      var falsch = matWiderspruch(a), g = ['Bitte prüfen', 'Material', 'Kartonagen'][rang(a)];
       var kopf = g === gruppe ? '' : '<tr class="gruppe"><td colspan="2">' + g + '</td></tr>';
       gruppe = g;
-      return kopf + '<tr class="tippbar" data-nr="' + esc(a.nr) + '"><td><b>' + esc(a.name) + '</b><br><span class="klein">' + esc(matText(a)) + '</span></td><td class="zahl"><button type="button" class="stornoBtn" style="color:#f4f7f8;border-color:#555e63">Ändern</button></td></tr>';
+      return kopf + '<tr class="tippbar" data-nr="' + esc(a.nr) + '"><td><b>' + esc(a.name) + '</b><br>' + (falsch ? '<span class="falsch">Passt nicht zusammen: ' + esc(falsch) + '</span>' : '<span class="klein">' + esc(matText(a)) + '</span>') + '</td><td class="zahl"><button type="button" class="stornoBtn" style="color:#f4f7f8;border-color:#555e63">Ändern</button></td></tr>';
     }).join('') + '</table>' : '<p class="klein">' + (q ? 'Keine Treffer' : 'Noch kein Artikel angelegt') + '</p>';
   }
 
