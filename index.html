@@ -122,6 +122,11 @@
   .such .liste div:active, .such .liste div.hl { background: #2b3a40; }
   .klein, .such .liste small, .such .x, #laden { color: var(--text-muted); }
   .such .liste .del { color: #ff8a7a; }
+  /* Genau getroffener Lagerplatz: größer und mit gelbem Balken */
+  .such .liste div.genau { padding: 16px 12px 16px 14px; border-left: 6px solid #e0b022; background: #2b3a40; }
+  .such .liste div.genau b { font-size: 22px; font-weight: 800; }
+  .platzKasten.genau { border-color: #e0b022; box-shadow: 0 0 0 1px #e0b022; }
+  .platzKasten.genau .gruppe td { font-size: 22px; font-weight: 800; }
   /* Erweiterungen Dez 2026 */
   .such input { padding-right: 40px; text-overflow: ellipsis; }
   .such .suche { display: none; }
@@ -393,7 +398,7 @@
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenAuf: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.5';
+  var APP_VERSION = '2.6';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
@@ -810,6 +815,9 @@
   }
 
   // ---------- Suchbares Dropdown ----------
+  /** Reihenfolge der Treffer, z. B. bei "3": zuerst Platz 3, dann 30 bis 39, dann 13, 23, B3, zuletzt Treffer nur in Beschreibung oder Ware. */
+  function trefferRang(name, q) { var i = name.indexOf(q); return !q || name === q ? 0 : i === 0 ? 1 : i > 0 ? 2 : 3; }
+
   /** Handy/Tablet: Antippen öffnet nur die Liste, die Tastatur kommt erst im eigenen Suchfeld darunter. */
   var TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
@@ -823,12 +831,12 @@
       var q = suche.value.trim().toLowerCase();
       var items = quelle().filter(function (it) { return anzeigen(it).text.toLowerCase().indexOf(q) >= 0; });
       liste.innerHTML = items.length ? '' : '<div class="klein">' + esc(api.leerText ? api.leerText(q) : 'Keine Treffer') + '</div>';
-      // Bei Plätzen 1 bis 50: "5" soll zuerst Platz 5 zeigen, dann 50, dann erst 15, 25 …
-      function rang(it) { var t = kurz(it); return !q || t === q ? 0 : t.indexOf(q) === 0 ? 1 : 2; }
+      function rang(it) { return trefferRang(kurz(it), q); }
       items = items.map(function (it, i) { return { it: it, r: rang(it), i: i }; })
         .sort(function (a, b) { return a.r - b.r || a.i - b.i; }).map(function (x) { return x.it; });
       items.slice(0, 300).forEach(function (it) {
         var a = anzeigen(it), d = document.createElement('div');
+        if (q && a.kurz && rang(it) === 0) d.className = 'genau';   // genau dieser Platz
         d.innerHTML = '<b>' + esc(a.titel) + '</b> <small>' + esc(a.sub) + '</small>';
         // Antippen wählt aus, Scrollen nicht: mousedown nur abfangen, gewählt wird erst beim Klick
         d.addEventListener('mousedown', function (e) { e.preventDefault(); });
@@ -1447,6 +1455,8 @@
     S.bestand.forEach(function (b) {
       if (!plaetze.some(function (p) { return p.code === b.platz; })) plaetze.push({ code: b.platz, name: '' });
     });
+    plaetze = plaetze.map(function (p) { return { p: p, r: trefferRang(p.code.toLowerCase(), q) }; })
+      .sort(function (a, b) { return a.r - b.r; }).map(function (x) { return x.p; });
     // Jeder Lagerplatz ein eigener Kasten mit Rahmen um alles, was dort liegt
     var html = '', treffer = 0;
     plaetze.forEach(function (p) {
@@ -1457,7 +1467,7 @@
       var zeilen = alle.filter(function (b) { return kopf || (b.nr + ' ' + b.name).toLowerCase().indexOf(q) >= 0; });
       if (!kopf && !zeilen.length) return;
       treffer++;
-      html += '<div class="platzKasten"><table><tr class="gruppe tippbar" data-platz="' + esc(p.code) + '"><td colspan="2">' + esc(mitName(p)) + '</td></tr>';
+      html += '<div class="platzKasten' + (q && p.code.toLowerCase() === q ? ' genau' : '') + '"><table><tr class="gruppe tippbar" data-platz="' + esc(p.code) + '"><td colspan="2">' + esc(mitName(p)) + '</td></tr>';
       if (!zeilen.length) {
         html += '<tr class="tippbar" data-platz="' + esc(p.code) + '"><td class="klein" colspan="2">frei, nichts eingelagert</td></tr></table></div>';
         return;
