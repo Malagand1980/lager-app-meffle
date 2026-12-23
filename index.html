@@ -402,7 +402,7 @@
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenAuf: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.10';
+  var APP_VERSION = '2.11';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
@@ -1681,8 +1681,11 @@
    */
   function matWiderspruch(a) {
     if (!a || a.verpackung !== 'Säcke auf Palette' || !a.sackKg) return '';
-    if (!a.saecke) return a.gewicht ? kgSchoen(a.gewicht) + ' geteilt durch ' + kgSchoen(a.sackKg) + ' ergibt keine ganze Zahl von Säcken' : '';
-    if (Math.abs(a.saecke - Math.round(a.saecke)) >= 0.0001) return 'Säcke pro Palette ist keine ganze Zahl';
+    var krumm = Math.abs(a.gewicht / a.sackKg - Math.round(a.gewicht / a.sackKg)) >= 0.0001;
+    if (!a.saecke || Math.abs(a.saecke - Math.round(a.saecke)) >= 0.0001) {
+      if (a.gewicht && krumm) return kgSchoen(a.gewicht) + ' geteilt durch ' + kgSchoen(a.sackKg) + ' ergibt keine ganze Zahl von Säcken';
+      return a.saecke ? 'Säcke pro Palette ist keine ganze Zahl' : '';
+    }
     var soll = rund(a.saecke * a.sackKg);
     return Math.abs(soll - a.gewicht) > 0.01 ? saeckeText(a.saecke) + ' × ' + kgSchoen(a.sackKg) + ' = ' + kgSchoen(soll) + ', eingetragen sind aber ' + kgSchoen(a.gewicht) : '';
   }

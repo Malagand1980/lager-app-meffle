@@ -8,11 +8,13 @@
 var BLATT = {
   BUCHUNGEN: 'Buchungen',
   LAGERPLAETZE: 'Lagerplätze',
-  ARTIKEL: 'Artikel',
+  ARTIKEL: 'Artikel (Material)',
+  ARTIKEL_ALT: 'Artikel',               // so hieß das Blatt früher, da standen auch die Kartonagen darin
+  KARTONAGEN: 'Artikel (Kartonagen)',
   MITARBEITER: 'Mitarbeiter'
 };
 
-// Verpackungsarten im Blatt Artikel (Spalte F) und was daraus folgt
+// Verpackungsarten im Blatt Artikel (Material), Spalte F, und was daraus folgt
 var VERPACKUNG = {
   'Säcke auf Palette': { lager: 'Lager', einheit: 'Palette' },
   'Octabin': { lager: 'Lager', einheit: 'Octabin' },
@@ -78,6 +80,24 @@ function blatt_(name) {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
   if (!sh) throw new Error('Blatt "' + name + '" fehlt in der Tabelle.');
   return sh;
+}
+
+function gibtEs_(name) {
+  return !!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+}
+
+/** Name des Blattes, in dem Artikel mit dieser Verpackung stehen. Ohne eigenes Kartonagen-Blatt stehen alle zusammen. */
+function artikelBlatt_(verpackung) {
+  if (verpackung === 'Kartonagen' && gibtEs_(BLATT.KARTONAGEN)) return BLATT.KARTONAGEN;
+  return gibtEs_(BLATT.ARTIKEL) ? BLATT.ARTIKEL : BLATT.ARTIKEL_ALT;
+}
+
+/** Erste freie Zeile nach dem letzten Eintrag in Spalte A. */
+function freieZeile_(sh) {
+  var last = sh.getLastRow();
+  var werte = last < 2 ? [] : sh.getRange(2, 1, last - 1, 1).getDisplayValues();
+  while (werte.length && !String(werte[werte.length - 1][0]).trim()) werte.pop();
+  return werte.length + 2;
 }
 
 /** Liest ein Blatt ab Zeile 2 als Liste von Zeilen (nur die ersten n Spalten). */
@@ -344,9 +364,16 @@ function getStammdaten() {
   var plaetze = zeilen_(BLATT.LAGERPLAETZE, 4)
     .filter(function (r) { return istJa_(r[3]); })
     .map(function (r) { return { code: r[0].trim(), name: r[1].trim(), lager: platzVon_(r[2]) }; });
-  // Blatt Artikel: A Artikel (Bezeichnung / Materialnummer), B Lager, C Einheit, D Aktiv, E Sackgewicht (kg),
-  // F Verpackung, G Säcke pro Palette (bei Kartonagen: Stück pro Palette), H Gewicht pro Palette/Octabin (kg)
-  var artikel = zeilen_(BLATT.ARTIKEL, 8)
+  // Blatt Artikel (Material): A Artikel (Bezeichnung / Materialnummer), B Lager, C Einheit (Formel), D Aktiv, E Sackgewicht (kg),
+  // F Verpackung, G Säcke pro Palette (Formel H / E), H Gewicht pro Palette/Octabin (kg), I Interne Materialnummer
+  // Blatt Artikel (Kartonagen): A Artikel, B Stück pro Palette, C Aktiv, D Interne Materialnummer
+  var kartons = !gibtEs_(BLATT.KARTONAGEN) ? [] : zeilen_(BLATT.KARTONAGEN, 3)
+    .filter(function (r) { return istJa_(r[2]); })
+    .map(function (r) {
+      var text = r[0].trim();
+      return { nr: text, name: text, lager: 'Verpackung', einheit: 'Palette', verpackung: 'Kartonagen', sackKg: 0, saecke: zahl_(r[1]), gewicht: 0 };
+    });
+  var artikel = zeilen_(artikelBlatt_(''), 8)
     .filter(function (r) { return istJa_(r[3]); })
     .map(function (r) {
       var lager = platzArt_(r[1]);
@@ -364,7 +391,10 @@ function getStammdaten() {
         nr: text, name: text, lager: lager, einheit: einheit, verpackung: verp,
         sackKg: sackKg, saecke: saecke, gewicht: gewicht
       };
-    });
+    })
+    // Steht ein Name in beiden Blättern, gilt das Blatt Kartonagen
+    .filter(function (a) { return !kartons.some(function (k) { return k.nr === a.nr; }); })
+    .concat(kartons);
   var mitarbeiter = zeilen_(BLATT.MITARBEITER, 4)
     .filter(function (r) { return istJa_(r[3]); })
     .map(function (r) { return r[0].trim(); });
@@ -882,9 +912,11 @@ function materialSpeichern(daten) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    var sh = blatt_(BLATT.ARTIKEL);
-    var row = zeileVon_(BLATT.ARTIKEL, material);
-    var hinweis = '';
+    // Kartonagen stehen in einem eigenen Blatt: Name in beiden suchen
+    var ziel = artikelBlatt_(daten.verpackung), blattAlt = artikelBlatt_('Kartonagen');
+    var row = zeileVon_(blattAlt, material);
+    if (!row) { blattAlt = artikelBlatt_(''); row = zeileVon_(blattAlt, material); }
+    var sh = blatt_(ziel), hinweis = '', nummer = '', altZeile = 0;
     if (!alt && row) throw new Error('Artikel ' + material + ' gibt es schon.');
     if (alt) {
       if (!row) throw new Error('Artikel ' + material + ' nicht gefunden.');
@@ -906,15 +938,33 @@ function materialSpeichern(daten) {
       if (proAlt && proNeu !== proAlt && Object.keys(stand).some(function (k) { return stand[k] > 0 && k.split('|')[1] === material; })) {
         hinweis = '. Was schon im Lager liegt, behält die alte Angabe';
       }
-    } else {
-      row = sh.getLastRow() + 1;
+      if (blattAlt !== ziel) {
+        // Wechsel zwischen Material und Kartonagen: ins andere Blatt umziehen, interne Materialnummer mitnehmen
+        nummer = blatt_(blattAlt).getRange(row, blattAlt === BLATT.KARTONAGEN ? 4 : 9, 1, 1).getDisplayValues()[0][0];
+        altZeile = row;
+      }
+    }
+    var inKartons = ziel === BLATT.KARTONAGEN;
+    if (!alt || altZeile) {
+      row = freieZeile_(sh);
       sh.getRange(row, 1).setNumberFormat('@');
       sh.getRange(row, 1).setValue(material);
-      sh.getRange(row, 4).setValue('ja');
+      sh.getRange(row, inKartons ? 3 : 4).setValue('ja');
+      if (nummer) {
+        sh.getRange(row, inKartons ? 4 : 9).setNumberFormat('@');
+        sh.getRange(row, inKartons ? 4 : 9).setValue(nummer);
+      }
     }
-    // Spalte C (Einheit) ist eine Formel und bleibt unberührt
-    sh.getRange(row, 2).setValue(platzName_(art.lager));
-    sh.getRange(row, 5, 1, 4).setValues([[g.sackKg, daten.verpackung, g.saecke, g.gewicht]]);
+    if (inKartons) {
+      sh.getRange(row, 2).setValue(g.saecke);
+    } else {
+      // Spalte C (Einheit) ist eine Formel und bleibt unberührt, ebenso G (Säcke pro Palette), wenn dort die Formel steht
+      sh.getRange(row, 2).setValue(platzName_(art.lager));
+      sh.getRange(row, 5, 1, 2).setValues([[g.sackKg, daten.verpackung]]);
+      if (!sh.getRange(1, 7).getFormula()) sh.getRange(row, 7).setValue(g.saecke);
+      sh.getRange(row, 8).setValue(g.gewicht);
+    }
+    if (altZeile) blatt_(blattAlt).deleteRow(altZeile);
     SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
