@@ -596,7 +596,7 @@
   // ---------- Demo-Modus: Beispieldaten nur im Speicher dieses Handys ----------
   var DEMO = (function () {
     var plaetze = [];
-    [['', 'Material', 'Lager'], ['B', 'Verpackung', 'Lager'], ['HR', 'Regale bei Silos', 'Farbenlager']].forEach(function (x) {
+    [['', 'Material', 'Lager'], ['B', 'Verpackung', 'Lager'], ['HR', 'Farbregale bei Silos', 'Farbenlager']].forEach(function (x) {
       for (var i = 1; i <= 50; i++) plaetze.push({ code: x[0] + i, name: x[1], lager: x[2] });
     });
     function material(name, verp, sackKg, saecke, gewicht) {
