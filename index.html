@@ -194,14 +194,14 @@
   <section id="seiteApp" class="versteckt">
     <div id="demoBanner" class="demoBanner versteckt">DEMO – wird nicht gespeichert <button type="button" id="demoEnde">Demo beenden</button></div>
     <div class="tabs">
-      <button data-tab="buchen" class="aktiv">Buchen</button>
-      <button data-tab="bestand">Bestand</button>
+      <button data-tab="bestand" class="aktiv">Bestand</button>
+      <button data-tab="buchen">Buchen</button>
       <button data-tab="verlauf">Verlauf</button>
       <button data-tab="material" class="versteckt" id="tabMaterial">Artikel</button>
       <button data-tab="lagerort" class="versteckt" id="tabLagerort">Lagerort</button>
     </div>
 
-    <div id="tab-buchen">
+    <div id="tab-buchen" class="versteckt">
       <div class="karte">
         <div class="alsWer">Du buchst als <b id="alsName"></b></div>
         <label>Lagerplatz</label>
@@ -250,11 +250,11 @@
       <button class="gross anf versteckt" id="btnAnf" disabled>Anfangsbestand erfassen</button>
     </div>
 
-    <div id="tab-bestand" class="versteckt">
+    <div id="tab-bestand">
       <div class="karte">
         <div class="such"><input id="bestandSuche" placeholder="Suchen: Lagerplatz, Artikel, Nummer" autocomplete="off"><button class="x" type="button" id="bestandX">×</button></div>
         <div class="wahl" id="bestandFilter"><button type="button" data-f="alle" class="aktiv">Alle</button><button type="button" data-f="belegt">Nur belegt</button><button type="button" data-f="frei">Nur frei</button></div>
-        <div id="bestandListe" style="margin-top:10px"></div>
+        <div id="bestandListe" style="margin-top:10px"><p class="klein">Lade …</p></div>
       </div>
     </div>
 
@@ -393,7 +393,7 @@
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenZu: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.2';
+  var APP_VERSION = '2.3';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
@@ -1792,7 +1792,7 @@
     zeigen($('btnAus'), !!S.user.darfAuslagern);
     zeigen($('tabMaterial'), !!S.user.darfMaterial);
     zeigen($('tabLagerort'), !!S.user.darfStammdaten);
-    ladeBestand().catch(function (e) { meldung(e.message, false); });
+    zeigeTab('bestand');   // für alle zuerst der Bestand, er wird dabei geladen
   }
 
   function zeigeLogin() {
@@ -1831,7 +1831,6 @@
     }).then(function (u) {
       S.user = benutzer(u, '');
       feldPlatz.setzen(null); feldArtikel.setzen(null);
-      zeigeTab('buchen');
       zeigeApp();
       meldung('Demo-Modus: nichts wird gespeichert', true);
     });
