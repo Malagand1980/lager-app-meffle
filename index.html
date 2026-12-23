@@ -296,7 +296,7 @@
         <input id="ortBez" autocomplete="off" maxlength="80" placeholder="z. B. Moser innen">
         <div class="hinweis" id="ortVorschau">Steht später in Klammern hinter dem Platz.</div>
         <label for="ortArt">Was wird dort gelagert?</label>
-        <select id="ortArt"><option value="Lager">Material auf Paletten und Octabins</option><option value="Verpackung">Kartonagen</option><option value="Farbenlager">Einzelsäcke</option></select>
+        <select id="ortArt"><option value="Lager">Material auf Paletten und Octabins</option><option value="Verpackung">Kartonagen</option><option value="Farbenlager">Einzelsäcke (Farbe)</option></select>
         <div class="hinweis versteckt" id="ortArtHinweis"></div>
         <button class="gross primär" id="btnOrt" disabled>Anlegen</button>
         <button class="zweit versteckt" id="ortAbbruch" type="button">Abbrechen, doch nicht ändern</button>
@@ -475,7 +475,7 @@
     'Säcke auf Palette': { lager: 'Lager', einheit: 'Palette', platz: 'Materialplatz', beispiel: 'z. B. ADSTIF' },
     'Octabin': { lager: 'Lager', einheit: 'Octabin', platz: 'Materialplatz', beispiel: 'z. B. Dafnelen CR09' },
     'Kartonagen': { lager: 'Verpackung', einheit: 'Palette', platz: 'Verpackungsplatz', beispiel: 'z. B. Karton 600x400x350' },
-    'Einzelsäcke': { lager: 'Farbenlager', einheit: 'Sack', platz: 'Regalplatz', beispiel: 'z. B. Farbkennung' }
+    'Einzelsäcke': { lager: 'Farbenlager', einheit: 'Sack', anzeige: 'Einzelsäcke (Farbe)', platz: 'Regalplatz', beispiel: 'z. B. Farbkennung' }
   };
 
   // ---------- Demo-Modus: Beispieldaten nur im Speicher dieses Handys ----------
@@ -1196,7 +1196,7 @@
 
   function matText(a) {
     if (!a.verpackung) return 'Verpackung noch nicht eingetragen';
-    if (a.verpackung === 'Einzelsäcke') return 'Einzelsäcke, ' + kgSchoen(a.sackKg) + ' pro Sack';
+    if (a.verpackung === 'Einzelsäcke') return 'Einzelsäcke (Farbe), ' + kgSchoen(a.sackKg) + ' pro Sack';
     if (a.verpackung === 'Säcke auf Palette' && !a.saecke) return 'Säcke auf Palette, Säcke pro Palette fehlt noch';
     if (a.verpackung === 'Säcke auf Palette') return a.saecke + ' Säcke × ' + kgSchoen(a.sackKg) + ' = ' + kgSchoen(a.gewicht) + ' pro Palette';
     if (a.verpackung === 'Kartonagen') return a.saecke ? a.saecke.toLocaleString('de-DE') + ' Stück pro Palette' : 'ohne Stückzahl';
@@ -1455,7 +1455,7 @@
         aktualisieren();
       });
     });
-    $('matVerp').innerHTML = '<option value="">Bitte wählen …</option>' + Object.keys(VERPACKUNG).filter(function (v) { return v !== 'Kartonagen'; }).map(function (v) { return '<option>' + v + '</option>'; }).join('');
+    $('matVerp').innerHTML = '<option value="">Bitte wählen …</option>' + Object.keys(VERPACKUNG).filter(function (v) { return v !== 'Kartonagen'; }).map(function (v) { return '<option value="' + v + '">' + (VERPACKUNG[v].anzeige || v) + '</option>'; }).join('');
     ['matName', 'matSack', 'matAnzahl', 'matGewicht'].forEach(function (id) {
       $(id).addEventListener('input', function () {
         $(id).dataset.beruehrt = '1';
