@@ -128,20 +128,34 @@ function istJa_(v) {
   return String(v).trim().toLowerCase() === 'ja';
 }
 
+// Rechte im Blatt Mitarbeiter: Überschrift der Spalte -> Feld in der App.
+// Gelesen wird nach der Überschrift, die Reihenfolge der Spalten ist egal.
+// Fehlt eine Überschrift oder steht sie doppelt da, hat niemand dieses Recht.
+var RECHTE = {
+  'Darf Anfangsbestand': 'darfAnfangsbestand',
+  'Darf Lagerort': 'darfStammdaten',
+  'Darf Einlagern': 'darfEinlagern',
+  'Darf Auslagern': 'darfAuslagern',
+  'Darf Artikel': 'darfMaterial',
+  'Admin': 'admin'
+};
+
+/** Prüft Name (Spalte A), PIN (Spalte B) und Aktiv (Spalte D) und liefert die Rechte. */
 function mitarbeiterPruefen_(name, pin) {
-  var liste = zeilen_(BLATT.MITARBEITER, 9);
-  for (var i = 0; i < liste.length; i++) {
-    var r = liste[i];
-    if (r[0].trim() === String(name).trim() && istJa_(r[3])) {
-      if (r[1].trim() === String(pin).trim()) {
-        return {
-          name: r[0].trim(), darfAnfangsbestand: istJa_(r[2]), darfStammdaten: istJa_(r[4]),
-          darfEinlagern: istJa_(r[5]), darfAuslagern: istJa_(r[6]), admin: istJa_(r[7]),
-          darfMaterial: istJa_(r[8])
-        };
-      }
-      break;
-    }
+  var sh = blatt_(BLATT.MITARBEITER);
+  // Überschriften und Zeilen in einem Zug lesen, damit beides zusammenpasst
+  var werte = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getDisplayValues();
+  var kopf = werte[0].map(function (k) { return String(k).trim().toLowerCase(); });
+  for (var i = 1; i < werte.length; i++) {
+    var r = werte[i];
+    if (r[0].trim() !== String(name).trim() || !istJa_(r[3])) continue;
+    if (!r[0].trim() || r[1].trim() !== String(pin).trim()) break;
+    var ma = { name: r[0].trim() };
+    Object.keys(RECHTE).forEach(function (titel) {
+      var sp = kopf.indexOf(titel.toLowerCase());
+      ma[RECHTE[titel]] = sp >= 0 && kopf.lastIndexOf(titel.toLowerCase()) === sp && istJa_(r[sp]);
+    });
+    return ma;
   }
   throw new Error('Name oder PIN ist falsch.');
 }
