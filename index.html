@@ -595,11 +595,10 @@
 
   // ---------- Demo-Modus: Beispieldaten nur im Speicher dieses Handys ----------
   var DEMO = (function () {
-    var plaetze = [
-      { code: 'B1', name: 'Verpackung', lager: 'Lager' }, { code: 'B2', name: 'Verpackung', lager: 'Lager' },
-      { code: 'R1', name: 'Regale bei Silos', lager: 'Farbenlager' }, { code: 'R2', name: 'Regale bei Silos', lager: 'Farbenlager' }
-    ];
-    for (var i = 50; i >= 1; i--) plaetze.unshift({ code: String(i), name: 'Material', lager: 'Lager' });
+    var plaetze = [];
+    [['', 'Material', 'Lager'], ['B', 'Verpackung', 'Lager'], ['HR', 'Regale bei Silos', 'Farbenlager']].forEach(function (x) {
+      for (var i = 1; i <= 50; i++) plaetze.push({ code: x[0] + i, name: x[1], lager: x[2] });
+    });
     function material(name, verp, sackKg, saecke, gewicht) {
       var v = VERPACKUNG[verp] || { lager: '', einheit: '' };
       return { nr: name, name: name, lager: v.lager, einheit: v.einheit, verpackung: verp,
@@ -628,8 +627,8 @@
     neu('Ufuk', 'Einlagern', '6', 'Terluran schwarz', 1, 'Anbruchpalette', '', 250, 250, 10);
     neu('Ufuk', 'Einlagern', 'B1', 'Karton 600x400x350', 11, 'Palette');
     neu('Ufuk', 'Einlagern', 'B2', 'Karton 600x400x350', 9, 'Palette');
-    neu('Ufuk', 'Einlagern', 'R1', 'PP schwarz 9005', 6, 'Sack');
-    neu('Ufuk', 'Einlagern', 'R1', 'PP schwarz 9005', 1, 'Anbruchsack', '', 12.5);
+    neu('Ufuk', 'Einlagern', 'HR1', 'PP schwarz 9005', 6, 'Sack');
+    neu('Ufuk', 'Einlagern', 'HR1', 'PP schwarz 9005', 1, 'Anbruchsack', '', 12.5);
     function key(r) { return r.platz + '|' + r.nr + '|' + (r.einheit === 'Anbruchsack' ? 'anbruch|' + r.kg : r.einheit === 'Anbruchpalette' ? 'anbruchpalette|' + r.kg + '|' + r.saecke : 'voll|' + (r.einheit === 'Octabin' ? r.kg || art(r.nr).gewicht || '' : '')); }
     function map() {
       var m = {};
