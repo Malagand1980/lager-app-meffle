@@ -599,7 +599,7 @@
       { code: 'B1', name: 'Verpackung', lager: 'Lager' }, { code: 'B2', name: 'Verpackung', lager: 'Lager' },
       { code: 'R1', name: 'Regale bei Silos', lager: 'Farbenlager' }, { code: 'R2', name: 'Regale bei Silos', lager: 'Farbenlager' }
     ];
-    for (var i = 50; i >= 1; i--) plaetze.unshift({ code: String(i), name: '', lager: 'Lager' });
+    for (var i = 50; i >= 1; i--) plaetze.unshift({ code: String(i), name: 'Material', lager: 'Lager' });
     function material(name, verp, sackKg, saecke, gewicht) {
       var v = VERPACKUNG[verp] || { lager: '', einheit: '' };
       return { nr: name, name: name, lager: v.lager, einheit: v.einheit, verpackung: verp,
