@@ -315,7 +315,7 @@
         <input id="ortBez" autocomplete="off" maxlength="80" placeholder="z. B. Moser innen">
         <div class="hinweis" id="ortVorschau">Steht später in Klammern hinter dem Platz.</div>
         <label for="ortArt">Was wird dort gelagert?</label>
-        <select id="ortArt"><option value="Lager">Material auf Paletten und Octabins</option><option value="Verpackung">Kartonagen</option><option value="Farbenlager">Einzelsäcke (Farbe)</option></select>
+        <select id="ortArt"><option value="Lager">Material oder Kartonagen</option><option value="Farbenlager">Einzelsäcke (Farbe)</option></select>
         <div class="hinweis versteckt" id="ortArtHinweis"></div>
         <button class="gross primär" id="btnOrt" disabled>Anlegen</button>
         <button class="zweit versteckt" id="ortAbbruch" type="button">Abbrechen, doch nicht ändern</button>
@@ -492,10 +492,10 @@
 
   // ---------- Verpackungsarten (Reihenfolge = Auswahlliste) ----------
   var VERPACKUNG = {
-    'Säcke auf Palette': { lager: 'Lager', einheit: 'Palette', platz: 'Materialplatz', beispiel: 'z. B. ADSTIF' },
-    'Octabin': { lager: 'Lager', einheit: 'Octabin', platz: 'Materialplatz', beispiel: 'z. B. Dafnelen CR09' },
-    'Kartonagen': { lager: 'Verpackung', einheit: 'Palette', platz: 'Verpackungsplatz', beispiel: 'z. B. Karton 600x400x350' },
-    'Einzelsäcke': { lager: 'Farbenlager', einheit: 'Sack', anzeige: 'Einzelsäcke (Farbe)', platz: 'Regalplatz', beispiel: 'z. B. Farbkennung' }
+    'Säcke auf Palette': { lager: 'Lager', einheit: 'Palette', platz: 'Palettenplatz', beispiel: 'z. B. ADSTIF' },
+    'Octabin': { lager: 'Lager', einheit: 'Octabin', platz: 'Palettenplatz', beispiel: 'z. B. Dafnelen CR09' },
+    'Kartonagen': { lager: 'Verpackung', einheit: 'Palette', platz: 'Palettenplatz', beispiel: 'z. B. Karton 600x400x350' },
+    'Einzelsäcke': { lager: 'Farbenlager', einheit: 'Sack', anzeige: 'Einzelsäcke (Farbe)', platz: 'Platz im Farbregal', beispiel: 'z. B. Farbkennung' }
   };
 
   /** Kilo pro Palette/Octabin oder Stück pro Palette (Kartonagen). 0 = nicht eingetragen oder Einzelsäcke. */
@@ -581,10 +581,22 @@
     return { weg: weg, voll: voll, vollKg: rund(vollKg), rest: rest };
   }
 
+  /** Darf Ware dieser Art auf so einen Platz? In die Farbregale nur Einzelsäcke; Material und Kartonagen nie zusammen, siehe andereArt. */
+  function platzPasst(platzLager, artLager) {
+    return platzLager === artLager || (platzLager === 'Lager' && artLager === 'Verpackung');
+  }
+  /** Material und Kartonagen nie zusammen auf einem Platz: Text, was dort im Weg steht, sonst leer. */
+  function andereArt(bestand, code, artLager) {
+    var da = bestand.filter(function (b) { return b.platz === code; });
+    if (!da.length || da.some(function (b) { return b.lager === artLager; })) return '';
+    return 'Auf ' + code + (da[0].lager === 'Verpackung' ? ' stehen Kartonagen. Material' : ' steht Material. Kartonagen')
+      + (artLager === 'Verpackung' ? ' gehen' : ' geht') + ' dort erst, wenn der Platz leer ist.';
+  }
+
   // ---------- Demo-Modus: Beispieldaten nur im Speicher dieses Handys ----------
   var DEMO = (function () {
     var plaetze = [
-      { code: 'B1', name: 'Verpackung', lager: 'Verpackung' }, { code: 'B2', name: 'Verpackung', lager: 'Verpackung' },
+      { code: 'B1', name: 'Verpackung', lager: 'Lager' }, { code: 'B2', name: 'Verpackung', lager: 'Lager' },
       { code: 'R1', name: 'Regale bei Silos', lager: 'Farbenlager' }, { code: 'R2', name: 'Regale bei Silos', lager: 'Farbenlager' }
     ];
     for (var i = 50; i >= 1; i--) plaetze.unshift({ code: String(i), name: '', lager: 'Lager' });
@@ -687,6 +699,8 @@
  c.kg = r.kg === '' || r.einheit !== 'Anbruchsack' ? '' : String(r.kg).replace('.', ','); c[art(r.nr).verpackung === 'Kartonagen' ? 'stueckGes' : 'kgGes'] = c.wert; return c; }); },
       buchen: function (d) {
         var a = art(d.nr), an = !!d.anbruch, kg = an ? zahl(d.kg) : '';
+        var imWeg = d.aktion === 'Auslagern' ? '' : andereArt(DEMO.getBestand(), d.platz, a.lager);
+        if (imWeg) throw new Error(imWeg);
         if (d.anbruchPalette) {
           var n = Number(d.saecke), da = DEMO.getBestand().filter(function (e) { return e.platz === d.platz && e.nr === d.nr; })[0] || { menge: 0, kg: 0, anbruchPal: [] };
           if (d.aktion === 'Auslagern') {
@@ -732,6 +746,8 @@
       stornieren: function (d) {
         var r = b.filter(function (x) { return x.zeile === Number(d.zeile); })[0];
         if (!r || r.aktion === 'Storno' || r.stornoVon) throw new Error('Nicht möglich.');
+        var imWeg = r.aktion === 'Auslagern' ? andereArt(DEMO.getBestand(), r.platz, art(r.nr).lager) : '';
+        if (imWeg) throw new Error('Storno nicht möglich: ' + imWeg);
         if (r.einzeln) {
           var teile = b.filter(function (x) { return x === r || x.zu === r.zeile; }), stand = map();
           var vz = r.aktion === 'Auslagern' ? 1 : -1, w = werte(r.platz, r.nr);
@@ -915,7 +931,9 @@
 
   var feldPlatz, feldArtikel;
 
-  function artikelPasst(a) { return !!a.lager && (!S.platz || a.lager === S.platz.lager); }
+  function artikelPasst(a) {
+    return !!a.lager && (!S.platz || (platzPasst(S.platz.lager, a.lager) && !andereArt(S.bestand, S.platz.code, a.lager)));
+  }
 
   /** Kurztext, womit ein Platz belegt ist, z. B. "28 Paletten ADSTIF" oder "frei". */
   function belegtText(code) {
@@ -961,7 +979,7 @@
         S.platz = p;
         // Platz geleert, Artikel steht schon: ab jetzt gilt "Artikel zuerst" (nur Plätze mit Bestand)
         if (!p && S.artikel) S.artikelZuerst = true;
-        if (S.artikel && p && S.artikel.lager !== p.lager) feldArtikel.setzen(null);
+        if (S.artikel && p && !artikelPasst(S.artikel)) feldArtikel.setzen(null);
         mengeStart();
         aktualisieren();
       });
@@ -990,6 +1008,10 @@
         ? 'Artikel noch nirgends eingelagert – bitte zuerst Lagerplatz wählen' : 'Keine Treffer';
     };
     feldArtikel.leerText = function (q) {
+      // Gesucht wird Material, dort stehen aber Kartonagen (oder umgekehrt)
+      var weg = q && S.platz ? S.stamm.artikel.filter(function (a) { return platzPasst(S.platz.lager, a.lager) && a.name.toLowerCase().indexOf(q) >= 0; })
+        .map(function (a) { return andereArt(S.bestand, S.platz.code, a.lager); })[0] : '';
+      if (weg) return weg;
       return q && S.stamm.artikel.some(function (a) { return !a.lager && a.name.toLowerCase().indexOf(q) >= 0; })
         ? 'Bei diesem Artikel fehlt noch die Verpackung. Sie wird unter „Artikel“ eingetragen.' : 'Keine Treffer';
     };
@@ -1697,7 +1719,7 @@
     var q = $('ortSuche').value.trim().toLowerCase();
     var l = S.stamm.plaetze.filter(function (p) { return mitName(p).toLowerCase().indexOf(q) >= 0; })
       .sort(function (a, b) { return a.code.localeCompare(b.code, 'de', { numeric: true }); });
-    var art = { Lager: 'Materialplatz', Verpackung: 'Verpackungsplatz', Farbenlager: 'Regalplatz' };
+    var art = { Lager: 'Material oder Kartonagen', Farbenlager: 'Einzelsäcke (Farbe)' };
     $('ortListe').innerHTML = l.length ? '<table>' + l.map(function (p) {
       return '<tr class="tippbar" data-code="' + esc(p.code) + '"><td><b>' + esc(mitName(p)) + '</b><br><span class="klein">' + esc(art[p.lager] || p.lager) + '</span></td><td class="zahl"><button type="button" class="stornoBtn" style="color:#f4f7f8;border-color:#555e63">Ändern</button></td></tr>';
     }).join('') + '</table>' : '<p class="klein">Keine Treffer</p>';
