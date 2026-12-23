@@ -390,10 +390,10 @@
   }
 
   // ---------- Zustand ----------
-  var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenZu: {} };
+  var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenAuf: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.4';
+  var APP_VERSION = '2.5';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
@@ -1435,7 +1435,7 @@
     var liste = Object.keys(summe).map(function (nr) { return summe[nr]; })
       .sort(function (a, b) { return a.name.localeCompare(b.name, 'de', { numeric: true }); });
     if (!liste.length) return '';
-    return '<details class="summen" data-art="' + art + '"' + (S.summenZu[art] ? '' : ' open') + '><summary>' + art + ' gesamt</summary><table>' + liste.map(function (e) {
+    return '<details class="summen" data-art="' + art + '"' + (S.summenAuf[art] ? ' open' : '') + '><summary>' + art + ' gesamt</summary><table>' + liste.map(function (e) {
       return '<tr><td>' + esc(e.name) + '</td><td class="zahl">' + summenZelle(e) + '</td></tr>';
     }).join('') + '</table></details>';
   }
@@ -1882,8 +1882,8 @@
         zeigeBestand();
       });
     });
-    // Merken, ob eine Gesamtliste zugeklappt ist, sonst geht sie beim nächsten Laden wieder auf
-    $('bestandListe').addEventListener('toggle', function (e) { if (e.target.dataset.art) S.summenZu[e.target.dataset.art] = !e.target.open; }, true);
+    // Gesamtlisten sind beim Öffnen der App zu. Merken, welche aufgeklappt wurde, sonst geht sie beim nächsten Laden des Bestands wieder zu
+    $('bestandListe').addEventListener('toggle', function (e) { if (e.target.dataset.art) S.summenAuf[e.target.dataset.art] = e.target.open; }, true);
     $('bestandListe').addEventListener('click', function (e) {
       var tr = e.target.closest('tr.tippbar');
       if (tr) zumBuchen(tr.dataset.platz, tr.dataset.nr, tr.dataset.saecke);
