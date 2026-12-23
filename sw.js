@@ -1,7 +1,7 @@
 // Lager Meffle – Service Worker
 // Die App-Seite wird immer zuerst frisch aus dem Netz geholt (so kommen Updates sofort an).
 // Nur ohne Netz wird die zuletzt gespeicherte Version gezeigt. Buchungen laufen nie über den Cache.
-var CACHE = 'lager-meffle-v14';   // gleiche Zahl wie APP_VERSION in index.html
+var CACHE = 'lager-meffle-v14.1';   // gleiche Zahl wie APP_VERSION in index.html
 var DATEIEN = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'hintergrund.jpg'];
 
 self.addEventListener('install', function (e) {
