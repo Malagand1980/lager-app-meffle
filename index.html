@@ -64,6 +64,8 @@
   table { width: 100%; border-collapse: collapse; font-size: 15px; }
   th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #eee; }
   td.zahl { text-align: right; font-weight: 700; white-space: nowrap; }
+  td.zahl .klein { white-space: normal; }
+  td { overflow-wrap: anywhere; }
   .gruppe { background: #e9eef5; font-weight: 700; }
   .klein { font-size: 13px; color: #556; }
   .versteckt { display: none !important; }
@@ -220,6 +222,12 @@
         </div>
         <div class="mengeWert versteckt" id="mengeWert"></div>
         <div id="palChips" class="chips"></div>
+        <div id="oktBox" class="versteckt">
+          <label for="oktKg">Gewicht pro Octabin in kg <span class="klein">(freiwillig)</span></label>
+          <input id="oktKg" inputmode="decimal" autocomplete="off" placeholder="z. B. 1000">
+          <div class="hinweis warn versteckt" id="hinOkt"></div>
+          <div id="oktChips" class="chips"></div>
+        </div>
         <div class="hinweis warn versteckt" id="hinMenge"></div>
         <div id="anbruchBox" class="versteckt">
           <div class="wahl"><button type="button" id="artVoll" class="aktiv">Voller Sack (25 kg)</button><button type="button" id="artAnbruch">Anbruchsack</button></div>
@@ -555,7 +563,7 @@
     neu('Ufuk', 'Einlagern', 'B2', 'Karton 600x400x350', 9, 'Palette');
     neu('Ufuk', 'Einlagern', 'R1', 'PP schwarz 9005', 6, 'Sack');
     neu('Ufuk', 'Einlagern', 'R1', 'PP schwarz 9005', 1, 'Anbruchsack', '', 12.5);
-    function key(r) { return r.platz + '|' + r.nr + '|' + (r.einheit === 'Anbruchsack' ? 'anbruch|' + r.kg : r.einheit === 'Anbruchpalette' ? 'anbruchpalette|' + r.kg + '|' + r.saecke : 'voll|'); }
+    function key(r) { return r.platz + '|' + r.nr + '|' + (r.einheit === 'Anbruchsack' ? 'anbruch|' + r.kg : r.einheit === 'Anbruchpalette' ? 'anbruchpalette|' + r.kg + '|' + r.saecke : 'voll|' + (r.einheit === 'Octabin' ? r.kg || art(r.nr).gewicht || '' : '')); }
     function map() {
       var m = {};
       b.forEach(function (r) { m[key(r)] = (m[key(r)] || 0) + (r.aktion === 'Auslagern' ? -r.menge : r.menge); });
@@ -577,7 +585,7 @@
       return e;
     }
     function nachtragen(nr, pro) {
-      if (pro) b.forEach(function (r) { if (r.nr === nr && r.wert === '' && r.einheit.indexOf('Anbruch') < 0 && r.einheit !== 'Sack') r.wert = rund((r.aktion === 'Auslagern' ? -r.menge : r.menge) * pro); });
+      if (pro) b.forEach(function (r) { if (r.nr === nr && r.wert === '' && r.einheit.indexOf('Anbruch') < 0 && r.einheit !== 'Sack') { if (r.einheit === 'Octabin') r.kg = pro; r.wert = rund((r.aktion === 'Auslagern' ? -r.menge : r.menge) * pro); } });
     }
     return {
       getStammdaten: function () { return { plaetze: plaetze.map(function (p) { return { code: p.code, name: p.name, lager: p.lager }; }), artikel: artikel.slice(), mitarbeiter: ['Demo'] }; },
@@ -587,10 +595,17 @@
         Object.keys(m).forEach(function (k) {
           if (m[k] <= 0) return;
           var t = k.split('|'), id = t[0] + '|' + t[1], a = art(t[1]);
-          var e = l[id] || (l[id] = { platz: t[0], nr: t[1], name: t[1], lager: a.lager, einheit: a.einheit, menge: 0, anbruch: [], anbruchPal: [], kg: 0, stueck: 0, ohne: 0 });
+          var e = l[id] || (l[id] = { platz: t[0], nr: t[1], name: t[1], lager: a.lager, einheit: a.einheit, menge: 0, anbruch: [], anbruchPal: [], octabins: [], kg: 0, stueck: 0, ohne: 0 });
           if (t[2] === 'anbruch') { for (var i = 0; i < m[k]; i++) e.anbruch.push(Number(t[3])); } else if (t[2] === 'anbruchpalette') {
             for (var j = 0; j < m[k]; j++) e.anbruchPal.push({ saecke: Number(t[4]), kg: Number(t[3]) });
             e.anbruchPal.sort(function (x, y) { return y.saecke - x.saecke || y.kg - x.kg; });
+          } else if (e.einheit === 'Octabin') {
+            var je = Number(t[3]) || 0;
+            e.menge += m[k];
+            e.octabins.push({ kg: je, n: m[k] });
+            e.octabins.sort(function (x, y) { return y.kg - x.kg; });
+            e.kg = rund(e.kg + je * m[k]);
+            if (!je) e.ohne += m[k];
           } else {
             var w = werte(t[0], t[1]);
             e.menge += m[k];
@@ -600,7 +615,7 @@
         });
         return Object.keys(l).map(function (k) { return l[k]; });
       },
-      getLetzteBuchungen: function (n) { return b.slice(-n).reverse().map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; c.kg = r.kg === '' || r.einheit === 'Anbruchpalette' ? '' : String(r.kg).replace('.', ','); c[art(r.nr).verpackung === 'Kartonagen' ? 'stueckGes' : 'kgGes'] = r.wert; return c; }); },
+      getLetzteBuchungen: function (n) { return b.slice(-n).reverse().map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; c.kg = r.kg === '' || r.einheit !== 'Anbruchsack' ? '' : String(r.kg).replace('.', ','); c[art(r.nr).verpackung === 'Kartonagen' ? 'stueckGes' : 'kgGes'] = r.wert; return c; }); },
       buchen: function (d) {
         var a = art(d.nr), an = !!d.anbruch, kg = an ? zahl(d.kg) : '';
         if (d.anbruchPalette) {
@@ -612,6 +627,7 @@
           neu('Demo', d.aktion, d.platz, d.nr, 1, 'Anbruchpalette', '', pkg, raus ? -pkg : pkg, n);
           return { ok: true, rest: '', text: d.aktion + ': Anbruchpalette mit ' + saeckeText(n, true) + ' (' + kgSchoen(pkg) + ') ' + a.name + (raus ? ' von ' : ' auf ') + d.platz + ' (Demo, nicht gespeichert)' };
         }
+        if (a.einheit === 'Octabin') { nachtragen(a.nr, a.gewicht); kg = String(d.kg || '').trim() ? rund(zahl(d.kg)) : a.gewicht || ''; }
         var r0 = { platz: d.platz, nr: d.nr, einheit: an ? 'Anbruchsack' : a.einheit, kg: kg };
         var vorher = map()[key(r0)] || 0, menge = Number(d.menge);
         if (d.aktion === 'Auslagern' && menge > vorher) throw new Error('Nur ' + vorher + ' vorhanden.');
@@ -619,7 +635,8 @@
         var pro = proEinheit(a), wert = '';
         nachtragen(a.nr, pro);
         var alt = werte(d.platz, d.nr);
-        if (a.einheit !== 'Sack') {
+        if (a.einheit === 'Octabin') wert = kg ? rund((d.aktion === 'Auslagern' ? -menge : bm) * kg) : '';
+        else if (a.einheit !== 'Sack') {
           if (d.aktion === 'Auslagern') wert = alt.ohne || !alt.wert ? '' : menge === vorher ? -alt.wert : -rund(alt.wert * menge / vorher);
           else if (pro) wert = rund(menge * pro - (d.aktion === 'Anfangsbestand' ? alt.wert : 0));
         }
@@ -632,7 +649,7 @@
         var gegen = -(r.aktion === 'Auslagern' ? -r.menge : r.menge);
         if ((map()[key(r)] || 0) + gegen < 0) throw new Error('Storno nicht möglich: zu wenig Bestand.');
         nachtragen(r.nr, proEinheit(art(r.nr)));
-        var alt = werte(r.platz, r.nr), leer = r.einheit !== 'Anbruchpalette' && r.wert !== '' && alt.n + gegen === 0 && !alt.ohne;
+        var alt = werte(r.platz, r.nr), leer = r.einheit === 'Palette' && r.wert !== '' && alt.n + gegen === 0 && !alt.ohne;
         var s = neu('Demo', 'Storno', r.platz, r.nr, gegen, r.einheit, '', r.kg, r.wert === '' ? '' : leer ? -alt.wert : -r.wert, r.saecke);
         s.stornoZu = r.zeile; r.stornoVon = 'Demo'; r.stornoAm = jetzt();
         return { ok: true, text: 'Storniert (Demo, nicht gespeichert)' };
@@ -885,7 +902,7 @@
     for (var i = 0; i < S.bestand.length; i++) {
       if (S.bestand[i].platz === platz && S.bestand[i].nr === nr) return S.bestand[i];
     }
-    return { menge: 0, anbruch: [], anbruchPal: [] };
+    return { menge: 0, anbruch: [], anbruchPal: [], octabins: [] };
   }
 
   function bestandText(e, einheit) {
@@ -913,7 +930,24 @@
   }
   /** Anbruchpalette gewählt: im Mengenfeld stehen dann die Säcke auf dieser einen Palette. */
   function palAn() { return !!(S.pal && S.artikel && S.artikel.verpackung === 'Säcke auf Palette'); }
-  function mengeStart() { $('menge').value = palAn() ? '' : 1; }
+  function mengeStart() { $('menge').value = palAn() ? '' : 1; oktStart(); }
+
+  function istOkt() { return !!(S.artikel && S.artikel.einheit === 'Octabin'); }
+  /** Gewichtsfeld mit dem Gewicht beim Artikel vorausfüllen. */
+  function oktStart() {
+    S.oktSelbst = false;   // true = von Hand geändert oder Knopf angetippt
+    $('oktKg').value = istOkt() ? zahlFeld(S.artikel.gewicht) : '';
+  }
+  /** Gewicht pro Octabin für diese Buchung; leeres Feld = wie beim Artikel, 0 = nicht bekannt. */
+  function oktGewicht() { return $('oktKg').value.trim() ? rund(zahl($('oktKg').value)) : (S.artikel && S.artikel.gewicht) || 0; }
+  function oktOk() { var k = oktGewicht(); return !$('oktKg').value.trim() || (k > 0 && k <= 5000); }
+  /** Welche Octabins auf dem Platz zum Auslagern gemeint sind: { kg, n }. Liegt dort nur eine Sorte, ist es diese. */
+  function oktTreffer() {
+    if (!S.platz || !S.artikel) return null;
+    var l = eintragVon(S.platz.code, S.artikel.nr).octabins, k = oktGewicht();
+    return l.filter(function (o) { return Math.abs(o.kg - k) < 0.01; })[0] || (!S.oktSelbst && l.length === 1 ? l[0] : null);
+  }
+  function oktSorte(kg) { return kg ? kgSchoen(kg) : 'ohne Gewicht'; }
   /** Die Anbruchpalette mit so vielen Säcken auf dem gewählten Platz. */
   function palTreffer() {
     var n = Number($('menge').value);
@@ -927,6 +961,7 @@
     if (!S.platz || !S.artikel) return 0;
     var e = eintragVon(S.platz.code, S.artikel.nr);
     if (palAn()) return palTreffer() ? 1 : 0;
+    if (istOkt()) return oktTreffer() ? oktTreffer().n : 0;
     if (!S.anbruch) return e.menge;
     var kg = zahl($('kg').value);
     return e.anbruch.filter(function (k) { return Math.abs(k - kg) < 0.01; }).length;
@@ -947,6 +982,10 @@
     zeigen($('palBox'), aufPal);
     $('mengeLabel').textContent = pal ? 'Säcke auf der Anbruchpalette' : 'Menge';
     zeigen($('anbruchBox'), sack);
+    var okt = istOkt();
+    zeigen($('oktBox'), okt);
+    zeigen($('hinOkt'), okt && !oktOk());
+    $('hinOkt').textContent = 'Das Gewicht muss über 0 und höchstens 5.000 kg sein';
     zeigen($('kgBox'), !!S.anbruch);
     $('artVoll').textContent = 'Voller Sack (' + kgText(sackKg()) + ')';
     $('einheit').textContent = pal ? 'Säcke' : S.anbruch ? 'Sack' : S.artikel ? S.artikel.einheit : (S.platz && S.platz.lager === 'Farbenlager' ? 'Sack' : 'Palette');
@@ -980,19 +1019,23 @@
       hin = hatAnbruch ? 'Bitte Sack wählen' : 'Bitte Kilo eintragen';
       hinRot = !!S.versuch;
     }
+    else if (okt && bereit && !vorh && S.versuch === 'Auslagern') {
+      var sorten = eintragVon(S.platz.code, S.artikel.nr).octabins.length;
+      hin = sorten ? 'Zum Auslagern bitte unten antippen, welches Octabin du nimmst' : 'Auf ' + S.platz.code + ' steht kein Octabin davon';
+    }
     // "Nur X vorhanden" nur, wenn wirklich zu viel da steht (oder jemand Auslagern wollte)
     else if (bereit && S.user && S.user.darfAuslagern && m > vorh && (!S.anbruch || kgOk()) && (vorh > 0 || S.versuch === 'Auslagern')) hin = 'Nur ' + vorh + ' vorhanden (Auslagern nicht möglich)';
     // "2 Paletten = 2.700 kg", bei Kartonagen Stück; bei Einzelsäcken nichts
-    var mw = $('mengeWert'), pro = proEinheit(S.artikel), mwText = '', abText = '';
+    var mw = $('mengeWert'), pro = okt ? (oktOk() ? oktGewicht() : 0) : proEinheit(S.artikel), mwText = '', abText = '';
     if (pal) {
       pro = 1;
       if (mOk && (palEinOk || vorh)) mwText = 'Anbruchpalette: ' + saeckeText(m) + ' = ' + kgSchoen(vorh ? palTreffer().kg : rund(m * S.artikel.sackKg));
     } else if (S.artikel && !sack && mOk) {
       if (pro) {
         mwText = m + ' ' + einh(m, S.artikel.einheit) + ' = ' + wertText(S.artikel, rund(m * pro));
-        var ab = bereit ? abgang(eintragVon(S.platz.code, S.artikel.nr), m) : 0;
-        if (ab && m <= vorh && Math.abs(ab - m * pro) > 0.01) abText = ' (beim Auslagern ' + wertText(S.artikel, ab) + ', weil dort noch Ware mit anderer Angabe liegt)';
-      } else if (S.artikel.verpackung !== 'Kartonagen') mwText = 'Kein Gewicht eingetragen, darum ohne Kilo';
+        var ab = okt ? (bereit && vorh ? rund(oktTreffer().kg * m) : 0) : bereit ? abgang(eintragVon(S.platz.code, S.artikel.nr), m) : 0;
+        if (ab && m <= vorh && Math.abs(ab - m * pro) > 0.01) abText = ' (beim Auslagern ' + wertText(S.artikel, ab) + (okt ? '' : ', weil dort noch Ware mit anderer Angabe liegt') + ')';
+      } else if (S.artikel.verpackung !== 'Kartonagen' && !(okt && !oktOk())) mwText = 'Kein Gewicht eingetragen, darum ohne Kilo';
     }
     mw.textContent = mwText + abText;
     mw.classList.toggle('fehlt', !pro);
@@ -1009,6 +1052,7 @@
     var anbruchOk = !S.anbruch || kgOk();
     zeigen($('hinKg'), !!S.anbruch && !!$('kg').value.trim() && !kgOk());
     $('hinKg').textContent = 'Kilo müssen mehr als 0 und unter ' + kgText(sackKg()) + ' sein';
+    palEinOk = palEinOk && (!okt || oktOk());
     $('btnEin').disabled = S.busy || !bereit || !mOk || !anbruchOk || !palEinOk;
     $('btnAus').disabled = S.busy || !bereit || !mOk || !anbruchOk || (pal ? 1 : m) > vorh;
     $('btnAnf').disabled = S.busy || !bereit || !ganz || m < 0 || !anbruchOk || !palEinOk;
@@ -1016,6 +1060,7 @@
     var info = $('aktBestand'), chips = $('kgChips');
     chips.innerHTML = '';
     $('palChips').innerHTML = '';
+    $('oktChips').innerHTML = '';
     if (bereit) {
       var e = eintragVon(S.platz.code, S.artikel.nr);
       info.textContent = 'Aktuell auf ' + mitName(S.platz) + ': ' + bestandText(e, S.artikel.einheit) + ' ' + S.artikel.name
@@ -1036,6 +1081,20 @@
           if (p.saecke === m) b.classList.add('aktiv');
           b.addEventListener('click', function () { $('menge').value = p.saecke; aktualisieren(); });
           $('palChips').appendChild(b);
+        });
+      }
+      if (okt && e.octabins.length) {
+        var tippOkt = document.createElement('div');
+        tippOkt.className = 'hinweis';
+        tippOkt.textContent = 'Auf ' + S.platz.code + ' vorhanden, zum Auslagern antippen:';
+        $('oktChips').appendChild(tippOkt);
+        e.octabins.forEach(function (o) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = oktSorte(o.kg) + (o.n > 1 ? ' (' + o.n + ' Stück)' : '');
+          if (oktTreffer() && oktTreffer().kg === o.kg) b.classList.add('aktiv');
+          b.addEventListener('click', function () { S.oktSelbst = true; $('oktKg').value = zahlFeld(o.kg); aktualisieren(); });
+          $('oktChips').appendChild(b);
         });
       }
       if (S.anbruch) {
@@ -1080,11 +1139,15 @@
     var einheit = S.anbruch ? 'Anbruchsack' : S.artikel.einheit;
     var was = menge + ' ' + einh(menge, einheit) + (S.anbruch ? ' ' + kgText(zahl($('kg').value)) : '');
     // Kilo bzw. Stück dazu, wenn bekannt
-    var a = S.artikel, e = eintragVon(S.platz.code, a.nr), sack = a.einheit === 'Sack';
-    var w = sack ? 0 : aktion === 'Auslagern' ? abgang(e, menge) : rund(menge * proEinheit(a));
+    var a = S.artikel, e = eintragVon(S.platz.code, a.nr), sack = a.einheit === 'Sack', okt = istOkt();
+    if (okt && !oktOk()) { meldung('Bitte das Gewicht pro Octabin prüfen.', false); return; }
+    var oktKg = okt ? (aktion === 'Auslagern' ? oktTreffer().kg : oktGewicht()) : 0;
+    var w = sack ? 0 : okt ? rund(menge * oktKg) : aktion === 'Auslagern' ? abgang(e, menge) : rund(menge * proEinheit(a));
     if (w) was += ' (' + wertText(a, w) + ')';
     function stand(n) {
-      var t = 'Bestand ' + vorh + ' → ' + n + (sack ? '' : ' ' + einh(n, einheit));
+      // Bei Octabins alle auf dem Platz zählen, auch die mit anderem Gewicht
+      if (okt) n += e.menge - vorh;
+      var t = 'Bestand ' + (okt ? e.menge : vorh) + ' → ' + n + (sack ? '' : ' ' + einh(n, einheit));
       if (!w || e.ohne) return t + '.';
       var danach = rund(wertVon(e) + (aktion === 'Auslagern' ? -w : w));
       var dazu = anbruchKg(e);
@@ -1103,6 +1166,11 @@
       titel = 'Anfangsbestand setzen';
       text = 'Bestand ' + S.artikel.name + ' auf ' + mitName(S.platz) + ' wird auf genau ' + was + ' gesetzt. Bisher: ' + vorh + (!sack && wertVon(e) ? ' (' + wertText(a, wertVon(e)) + ')' : '') + '.';
       warn = 'Achtung: Der Bestand wird absolut gesetzt. Die bisherige Menge auf diesem Platz für diesen Artikel wird dabei ersetzt, nicht dazugezählt.';
+    }
+    if (okt && aktion === 'Anfangsbestand') {
+      var gibt = e.octabins.filter(function (o) { return Math.abs(o.kg - oktKg) < 0.01; })[0];
+      text = a.name + ' auf ' + mitName(S.platz) + ': Octabins ' + (oktKg ? 'mit ' + kgSchoen(oktKg) : 'ohne Gewicht') + ' werden auf genau ' + menge + ' gesetzt. Bisher: ' + (gibt ? gibt.n : 0) + '.';
+      warn = 'Achtung: Die bisherige Zahl der Octabins mit diesem Gewicht wird ersetzt, nicht dazugezählt. Octabins mit anderem Gewicht auf dem Platz bleiben unverändert.';
     }
     dialog(titel, text, warn, 'Bestätigen', okKlasse).then(function (ja) {
       if (!ja) return;
@@ -1135,7 +1203,7 @@
       name: S.user.name, pin: S.user.pin, geraet: geraetId(), aktion: aktion,
       platz: S.platz.code, nr: S.artikel.nr, menge: palAn() ? 1 : menge,
       anbruchPalette: palAn(), saecke: palAn() ? menge : '',
-      anbruch: !!S.anbruch, kg: $('kg').value
+      anbruch: !!S.anbruch, kg: istOkt() ? (aktion === 'Auslagern' ? zahlFeld(oktTreffer().kg) : $('oktKg').value) : $('kg').value
     }).then(function (r) {
       S.versuch = '';
       meldung('✓ ' + r.text + (r.rest ? '. ' + r.rest : ''), true);
@@ -1157,7 +1225,7 @@
   // ---------- Bestand und Verlauf ----------
   function ladeBestand() {
     return server('getBestand').then(function (b) {
-      b.forEach(function (e) { e.anbruchPal = e.anbruchPal || []; });
+      b.forEach(function (e) { e.anbruchPal = e.anbruchPal || []; e.octabins = e.octabins || []; });
       S.bestand = b;
       zeigeBestand();
       if (feldPlatz) feldPlatz.neuZeigen();
@@ -1181,6 +1249,8 @@
   function wertZelle(b) {
     var a = artikelVon(b.nr), w = wertText(a, wertVon(b)), ohne = ohneText(a, b);
     var anzahl = b.menge + ' ' + einh(b.menge, b.einheit) + (ohne ? ', ' + ohne : '');
+    // Verschieden schwere Octabins aufschlüsseln
+    if (b.octabins && b.octabins.length > 1) return (w ? '<b>' + esc(w) + '</b><br>' : '') + '<span class="klein">' + esc(b.menge + ' ' + einh(b.menge, b.einheit)) + '<br>' + b.octabins.map(function (o) { return esc(o.n + ' × ' + oktSorte(o.kg)); }).join('<br>') + '</span>';
     return w ? '<b>' + esc(w) + '</b><br><span class="klein">' + esc(anzahl) + '</span>' : esc(anzahl);
   }
 
@@ -1626,6 +1696,7 @@
     $('minus').addEventListener('click', function () { $('menge').value = Math.max(1, (parseInt($('menge').value, 10) || 1) - 1); aktualisieren(); });
     $('plus').addEventListener('click', function () { $('menge').value = Math.max(0, parseInt($('menge').value, 10) || 0) + 1; aktualisieren(); });
     $('menge').addEventListener('input', aktualisieren);
+    $('oktKg').addEventListener('input', function () { S.oktSelbst = true; aktualisieren(); });
     // Tipp auf einen grauen Knopf: merken, was der Nutzer wollte, und dann rot zeigen, was fehlt
     $('tab-buchen').addEventListener('click', function (e) {
       if (e.target.closest('button, input, .liste')) return;
