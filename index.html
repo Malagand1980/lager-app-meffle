@@ -125,6 +125,7 @@
   /* Genau getroffener Lagerplatz: größer und mit gelbem Balken */
   .such .liste div.genau { padding: 16px 12px 16px 14px; border-left: 6px solid #e0b022; background: #2b3a40; }
   .such .liste div.genau b { font-size: 22px; font-weight: 800; }
+  #verlaufWer.gefiltert { border-color: #e0b022; box-shadow: 0 0 0 1px #e0b022; }
   .platzKasten.genau { border-color: #e0b022; box-shadow: 0 0 0 1px #e0b022; }
   .platzKasten.genau .gruppe td { font-size: 22px; font-weight: 800; }
   /* Erweiterungen Dez 2026 */
@@ -265,7 +266,9 @@
 
     <div id="tab-verlauf" class="versteckt">
       <div class="karte">
-        <div class="klein" style="margin-bottom:8px">Die letzten 20 Buchungen aller Mitarbeiter</div>
+        <label for="verlaufWer" style="margin-top:0">Buchungen von</label>
+        <select id="verlaufWer"><option value="">Alle</option></select>
+        <div class="klein" id="verlaufText" style="margin:8px 0">Die letzten 20 Buchungen aller Mitarbeiter</div>
         <div id="verlaufListe"></div>
       </div>
     </div>
@@ -398,7 +401,7 @@
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenAuf: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.6';
+  var APP_VERSION = '2.7';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
@@ -695,7 +698,10 @@
         });
         return Object.keys(l).map(function (k) { return l[k]; });
       },
-      getLetzteBuchungen: function (n) { return b.filter(function (r) { return !r.zu; }).slice(-n).reverse().map(function (r) { var c = {}; for (var k in r) c[k] = r[k];
+      getVerlaufNamen: function () {
+        return b.map(function (r) { return r.wer; }).filter(function (n, i, l) { return l.indexOf(n) === i; }).sort(function (x, y) { return x.localeCompare(y, 'de'); });
+      },
+      getLetzteBuchungen: function (n, wer) { return b.filter(function (r) { return !r.zu && (!wer || r.wer === wer); }).slice(-n).reverse().map(function (r) { var c = {}; for (var k in r) c[k] = r[k];
         if (r.einzeln) { c.menge = r.einzeln; c.einheit = Math.abs(r.einzeln) === 1 ? 'Sack' : 'Säcke'; c.saecke = ''; }
         b.forEach(function (x) {
           if (x.zu !== r.zeile) return;
@@ -1403,7 +1409,7 @@
     document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('aktiv', x.dataset.tab === name); });
     ['buchen', 'bestand', 'verlauf', 'material', 'lagerort'].forEach(function (t) { zeigen($('tab-' + t), t === name); });
     if (name === 'bestand') ladeBestand().catch(function (e) { meldung(e.message, false); });
-    if (name === 'verlauf') ladeVerlauf();
+    if (name === 'verlauf') { verlaufNamen(); ladeVerlauf(); }
     if (name === 'material') { matLeeren(); zeigeMaterial(); }
     if (name === 'lagerort') { ortLeeren(); zeigeOrte(); }
     window.scrollTo(0, 0);
@@ -1501,10 +1507,23 @@
     if (saecke) { $('menge').value = saecke; aktualisieren(); }
   }
 
-  var verlaufDaten = [];
+  var verlaufDaten = [], verlaufLauf = 0;
+  /** Auswahl der Mitarbeiter, die im Verlauf vorkommen, plus "Alle". */
+  function verlaufNamen() {
+    server('getVerlaufNamen').then(function (namen) {
+      var wer = $('verlaufWer').value;
+      if (wer && namen.indexOf(wer) < 0) namen.push(wer);
+      $('verlaufWer').innerHTML = '<option value="">Alle</option>' + namen.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('');
+      $('verlaufWer').value = wer;
+    }).catch(function () {});   // ohne Namen bleibt "Alle"
+  }
   function ladeVerlauf() {
+    var wer = $('verlaufWer').value, lauf = ++verlaufLauf;
+    $('verlaufWer').classList.toggle('gefiltert', !!wer);
+    $('verlaufText').textContent = wer ? 'Gefiltert: nur Buchungen von ' + wer + ' (die letzten 20)' : 'Die letzten 20 Buchungen aller Mitarbeiter';
     $('verlaufListe').innerHTML = '<p class="klein">Lade …</p>';
-    server('getLetzteBuchungen', 20).then(function (z) {
+    server('getLetzteBuchungen', 20, wer).then(function (z) {
+      if (lauf !== verlaufLauf) return;   // inzwischen anders gefiltert
       verlaufDaten = z;
       if (!z.length) { $('verlaufListe').innerHTML = '<p class="klein">Noch keine Buchungen.</p>'; return; }
       var farbe = { Einlagern: '#4cc479', Auslagern: '#ff8a7a', Anfangsbestand: '#b9a2ee', Storno: '#f0c24b' };
@@ -1521,7 +1540,7 @@
           (r.aktion === 'Storno' && r.stornoZu ? '<br><span class="klein">Gegenbuchung</span>' : '') +
           '</td><td class="zahl">' + (darf ? '<button type="button" class="stornoBtn" data-i="' + i + '">Stornieren</button>' : '') + '</td></tr>';
       }).join('') + '</table>';
-    }).catch(function (e) { $('verlaufListe').innerHTML = '<p class="klein">' + esc(e.message) + '</p>'; });
+    }).catch(function (e) { if (lauf === verlaufLauf) $('verlaufListe').innerHTML = '<p class="klein">' + esc(e.message) + '</p>'; });
   }
 
   /** Kilo bzw. Stück einer Buchung, z. B. " (2.700 kg)"; Minus nur, wo auch die Menge ein Vorzeichen hat. */
@@ -1543,7 +1562,7 @@
         server('stornieren', { name: S.user.name, pin: S.user.pin, geraet: geraetId(), zeile: r.zeile })
           .then(function (res) { meldung('✓ ' + res.text, true); return ladeBestand(); })
           .catch(function (e) { meldung(e.message, false); })
-          .then(ladeVerlauf);
+          .then(function () { verlaufNamen(); ladeVerlauf(); });
       });
   }
 
@@ -1802,6 +1821,7 @@
     zeigen($('btnAus'), !!S.user.darfAuslagern);
     zeigen($('tabMaterial'), !!S.user.darfMaterial);
     zeigen($('tabLagerort'), !!S.user.darfStammdaten);
+    $('verlaufWer').value = '';
     zeigeTab('bestand');   // für alle zuerst der Bestand, er wird dabei geladen
   }
 
@@ -1898,6 +1918,7 @@
       var tr = e.target.closest('tr.tippbar');
       if (tr) zumBuchen(tr.dataset.platz, tr.dataset.nr, tr.dataset.saecke);
     });
+    $('verlaufWer').addEventListener('change', ladeVerlauf);
     $('verlaufListe').addEventListener('click', function (e) {
       var b = e.target.closest('.stornoBtn');
       if (b) stornoFrage(verlaufDaten[Number(b.dataset.i)]);
