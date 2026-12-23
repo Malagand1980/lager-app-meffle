@@ -213,7 +213,7 @@
         <div class="hinweis" id="hinArtikel">Bitte aus der Liste wählen</div>
 
         <div id="palBox" class="versteckt">
-          <div class="wahl"><button type="button" id="palVoll" class="aktiv">Volle Palette</button><button type="button" id="palAnbruch">Anbruchpalette</button></div>
+          <div class="wahl"><button type="button" id="palVoll" class="aktiv">Volle Palette</button><button type="button" id="palAnbruch">Einzelne Säcke</button></div>
         </div>
         <label for="menge" id="mengeLabel">Menge</label>
         <div class="menge">
@@ -528,6 +528,34 @@
   /** Kilo bzw. Stück, die beim Auslagern von m Paletten abgehen (Anteil an dem, was dort liegt). */
   function abgang(e, m) { return e.ohne || !e.menge ? 0 : m === e.menge ? wertVon(e) : rund(wertVon(e) * m / e.menge); }
 
+  /**
+   * Einzelne Säcke auslagern: welche Paletten dafür ab- und angebrochen werden.
+   * Passt eine Anbruchpalette genau, wird sie genommen. Sonst zuerst von den Anbruchpaletten (kleinste zuerst),
+   * dann wird eine volle Palette angebrochen; der Rest bleibt als Anbruchpalette stehen.
+   * e = { menge, kg, anbruchPal }: volle Paletten, deren Kilo, Anbruchpaletten [{ saecke, kg }]
+   * Ergebnis: { raus: [{ voll, saecke, kg }], rest: { saecke, kg } oder null, kg, genau, voll } oder { fehler }
+   */
+  function entnahme(e, n, proPalette) {
+    var genau = e.anbruchPal.filter(function (p) { return p.saecke === n; })[0];
+    if (genau) return { raus: [{ voll: false, saecke: n, kg: genau.kg }], rest: null, kg: genau.kg, genau: true, voll: false };
+    if (proPalette && n >= proPalette) return { fehler: 'Eine volle Palette hat ' + proPalette + ' Säcke. Volle Paletten bitte über „Volle Palette“ auslagern.' };
+    var da = e.anbruchPal.reduce(function (s, p) { return s + p.saecke; }, 0);
+    if (n > da && e.menge > 0 && !(proPalette && e.kg)) return { fehler: 'Bei diesem Artikel fehlt noch, wie viele Säcke auf einer Palette sind. Bitte zuerst beim Artikel eintragen.' };
+    if (n > da + e.menge * proPalette) return { fehler: da ? 'Dort sind nur ' + da + (da === 1 ? ' Sack.' : ' Säcke.') : 'Davon liegt dort nichts.' };
+    var raus = [], rest = null, offen = n, angebrochen = false;
+    e.anbruchPal.slice().sort(function (x, y) { return x.saecke - y.saecke || x.kg - y.kg; }).forEach(function (p) {
+      if (offen > 0) nimm(p.saecke, p.kg, false);
+    });
+    if (offen > 0) { angebrochen = true; nimm(proPalette, rund(e.kg / e.menge), true); }
+    function nimm(saecke, kg, voll) {
+      raus.push({ voll: voll, saecke: saecke, kg: kg });
+      if (saecke > offen) rest = { saecke: saecke - offen, kg: rund(kg * (saecke - offen) / saecke) };
+      offen = Math.max(0, offen - saecke);
+    }
+    var summe = raus.reduce(function (s, p) { return s + p.kg; }, 0) - (rest ? rest.kg : 0);
+    return { raus: raus, rest: rest, kg: rund(summe), genau: false, voll: angebrochen };
+  }
+
   // ---------- Demo-Modus: Beispieldaten nur im Speicher dieses Handys ----------
   var DEMO = (function () {
     var plaetze = [
@@ -586,6 +614,15 @@
       e.wert = rund(e.wert);
       return e;
     }
+    /** Zusammengehörige Zeilen [menge, einheit, kg, wert, saecke]; einzeln = Zahl der einzelnen Säcke, 0 = normale Zeile. */
+    function gruppe(aktion, platz, nr, teile, einzeln) {
+      var erste = null;
+      teile.forEach(function (t) {
+        var z = neu('Demo', aktion, platz, nr, t[0], t[1], '', t[2], t[3], t[4]);
+        if (erste) z.zu = erste.zeile; else { erste = z; z.einzeln = einzeln; }
+      });
+      return erste;
+    }
     function nachtragen(nr, pro) {
       if (pro) b.forEach(function (r) { if (r.nr === nr && r.wert === '' && r.einheit.indexOf('Anbruch') < 0 && r.einheit !== 'Sack') { if (r.einheit === 'Octabin') r.kg = pro; r.wert = rund((r.aktion === 'Auslagern' ? -r.menge : r.menge) * pro); } });
     }
@@ -617,17 +654,29 @@
         });
         return Object.keys(l).map(function (k) { return l[k]; });
       },
-      getLetzteBuchungen: function (n) { return b.slice(-n).reverse().map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; c.kg = r.kg === '' || r.einheit !== 'Anbruchsack' ? '' : String(r.kg).replace('.', ','); c[art(r.nr).verpackung === 'Kartonagen' ? 'stueckGes' : 'kgGes'] = r.wert; return c; }); },
+      getLetzteBuchungen: function (n) { return b.filter(function (r) { return !r.zu; }).slice(-n).reverse().map(function (r) { var c = {}; for (var k in r) c[k] = r[k];
+        if (r.einzeln) {
+          c.menge = r.einzeln; c.einheit = r.einzeln === 1 ? 'Sack' : 'Säcke'; c.saecke = '';
+          c.wert = rund(b.reduce(function (s, x) { return x === r || x.zu === r.zeile ? s + x.wert : s; }, 0));
+        }
+ c.kg = r.kg === '' || r.einheit !== 'Anbruchsack' ? '' : String(r.kg).replace('.', ','); c[art(r.nr).verpackung === 'Kartonagen' ? 'stueckGes' : 'kgGes'] = c.wert; return c; }); },
       buchen: function (d) {
         var a = art(d.nr), an = !!d.anbruch, kg = an ? zahl(d.kg) : '';
         if (d.anbruchPalette) {
-          var n = Number(d.saecke), da = DEMO.getBestand().filter(function (e) { return e.platz === d.platz && e.nr === d.nr; })[0];
-          var treffer = da ? da.anbruchPal.filter(function (p) { return p.saecke === n; })[0] : null, raus = d.aktion === 'Auslagern';
-          if (raus && !treffer) throw new Error('Auf ' + d.platz + ' steht keine Anbruchpalette mit ' + saeckeText(n, true) + '.');
-          if (d.aktion === 'Anfangsbestand' && treffer) throw new Error('Diese Anbruchpalette ist dort schon erfasst.');
-          var pkg = raus ? treffer.kg : rund(n * a.sackKg);
-          neu('Demo', d.aktion, d.platz, d.nr, 1, 'Anbruchpalette', '', pkg, raus ? -pkg : pkg, n);
-          return { ok: true, rest: '', text: d.aktion + ': Anbruchpalette mit ' + saeckeText(n, true) + ' (' + kgSchoen(pkg) + ') ' + a.name + (raus ? ' von ' : ' auf ') + d.platz + ' (Demo, nicht gespeichert)' };
+          var n = Number(d.saecke), da = DEMO.getBestand().filter(function (e) { return e.platz === d.platz && e.nr === d.nr; })[0] || { menge: 0, kg: 0, anbruchPal: [] };
+          if (d.aktion === 'Auslagern') {
+            nachtragen(a.nr, proEinheit(a));
+            var plan = entnahme(da, n, a.saecke);
+            if (plan.fehler) throw new Error(plan.fehler);
+            var teile = plan.raus.map(function (p) { return p.voll ? [1, 'Palette', '', -p.kg, ''] : [1, 'Anbruchpalette', p.kg, -p.kg, p.saecke]; });
+            if (plan.rest) teile.push([-1, 'Anbruchpalette', plan.rest.kg, plan.rest.kg, plan.rest.saecke]);
+            gruppe('Auslagern', d.platz, d.nr, teile, plan.genau ? 0 : n);
+            return { ok: true, rest: plan.rest ? 'Rest: Anbruchpalette mit ' + saeckeText(plan.rest.saecke, true) : '', text: 'Auslagern: ' + saeckeText(n) + ' (' + kgSchoen(plan.kg) + ') ' + a.name + ' von ' + d.platz + ' (Demo, nicht gespeichert)' };
+          }
+          if (d.aktion === 'Anfangsbestand' && da.anbruchPal.some(function (p) { return p.saecke === n; })) throw new Error('Diese Anbruchpalette ist dort schon erfasst.');
+          var pkg = rund(n * a.sackKg);
+          neu('Demo', d.aktion, d.platz, d.nr, 1, 'Anbruchpalette', '', pkg, pkg, n);
+          return { ok: true, rest: '', text: d.aktion + ': Anbruchpalette mit ' + saeckeText(n, true) + ' (' + kgSchoen(pkg) + ') ' + a.name + ' auf ' + d.platz + ' (Demo, nicht gespeichert)' };
         }
         if (a.einheit === 'Octabin') { nachtragen(a.nr, a.gewicht); kg = String(d.kg || '').trim() ? rund(zahl(d.kg)) : a.gewicht || ''; }
         var r0 = { platz: d.platz, nr: d.nr, einheit: an ? 'Anbruchsack' : a.einheit, kg: kg };
@@ -648,6 +697,13 @@
       stornieren: function (d) {
         var r = b.filter(function (x) { return x.zeile === Number(d.zeile); })[0];
         if (!r || r.aktion === 'Storno' || r.stornoVon) throw new Error('Nicht möglich.');
+        if (r.einzeln) {
+          var teile = b.filter(function (x) { return x === r || x.zu === r.zeile; }), stand = map();
+          if (teile.some(function (x) { return x.menge < 0 && !(stand[key(x)] > 0); })) throw new Error('Storno nicht möglich: Die Anbruchpalette steht nicht mehr so auf ' + r.platz + '. Bitte zuerst die späteren Buchungen stornieren.');
+          var g = gruppe('Storno', r.platz, r.nr, teile.map(function (x) { return [x.menge, x.einheit, x.kg, -x.wert, x.saecke]; }), r.einzeln);
+          g.stornoZu = r.zeile; r.stornoVon = 'Demo'; r.stornoAm = jetzt();
+          return { ok: true, text: 'Storniert (Demo, nicht gespeichert)' };
+        }
         var gegen = -(r.aktion === 'Auslagern' ? -r.menge : r.menge);
         if ((map()[key(r)] || 0) + gegen < 0) throw new Error('Storno nicht möglich: zu wenig Bestand.');
         nachtragen(r.nr, proEinheit(art(r.nr)));
@@ -930,7 +986,7 @@
     mengeStart();
     aktualisieren();
   }
-  /** Anbruchpalette gewählt: im Mengenfeld stehen dann die Säcke auf dieser einen Palette. */
+  /** „Einzelne Säcke“ gewählt: im Mengenfeld stehen Säcke. Einlagern macht daraus eine Anbruchpalette. */
   function palAn() { return !!(S.pal && S.artikel && S.artikel.verpackung === 'Säcke auf Palette'); }
   function mengeStart() { $('menge').value = palAn() ? '' : 1; oktStart(); }
 
@@ -956,13 +1012,20 @@
     return S.platz && S.artikel ? eintragVon(S.platz.code, S.artikel.nr).anbruchPal.filter(function (p) { return p.saecke === n; })[0] : null;
   }
 
+  /** Was beim Auslagern der eingetragenen Säcke passiert, siehe entnahme(). */
+  function palPlan() {
+    var n = Number($('menge').value);
+    if (!S.platz || !S.artikel || !(n >= 1) || Math.floor(n) !== n) return { fehler: '' };
+    return entnahme(eintragVon(S.platz.code, S.artikel.nr), n, S.artikel.saecke);
+  }
+
   function sackKg() { return (S.artikel && S.artikel.sackKg) || 25; }
 
   /** Wie viel von der gewählten Sorte (voll oder Anbruchsack mit diesen Kilo) auf dem Platz liegt. */
   function verfuegbar() {
     if (!S.platz || !S.artikel) return 0;
     var e = eintragVon(S.platz.code, S.artikel.nr);
-    if (palAn()) return palTreffer() ? 1 : 0;
+    if (palAn()) return palPlan().raus ? 1 : 0;
     if (istOkt()) return oktTreffer() ? oktTreffer().n : 0;
     if (!S.anbruch) return e.menge;
     var kg = zahl($('kg').value);
@@ -982,7 +1045,7 @@
     if (!aufPal && S.pal) { S.pal = false; $('palVoll').classList.add('aktiv'); $('palAnbruch').classList.remove('aktiv'); }
     var pal = palAn();
     zeigen($('palBox'), aufPal);
-    $('mengeLabel').textContent = pal ? 'Säcke auf der Anbruchpalette' : 'Menge';
+    $('mengeLabel').textContent = pal ? 'Säcke' : 'Menge';
     zeigen($('anbruchBox'), sack);
     var okt = istOkt();
     zeigen($('oktBox'), okt);
@@ -1006,14 +1069,21 @@
     var vorh = verfuegbar();
     var hin = '', hinRot = true;
     var hatAnbruch = bereit && eintragVon(S.platz.code, S.artikel.nr).anbruch.length > 0;
-    // Anbruchpalette: zum Einlagern weniger Säcke als auf einer vollen, zum Auslagern genau eine vorhandene
+    // Einzelne Säcke: weniger als auf einer vollen Palette
+    var plan = pal ? palPlan() : null;
     var palEinOk = !pal || (mOk && m <= 1000 && !!S.artikel.sackKg && !(S.artikel.saecke && m >= S.artikel.saecke));
     if (pal) {
       var palDa = bereit && eintragVon(S.platz.code, S.artikel.nr).anbruchPal.length > 0;
-      if (!$('menge').value.trim()) { hin = 'Bitte Säcke eintragen' + (palDa ? ' oder unten eine Anbruchpalette antippen' : ''); hinRot = !!S.versuch; }
+      var bestandDa = palDa || (bereit && eintragVon(S.platz.code, S.artikel.nr).menge > 0);
+      if (!$('menge').value.trim()) { hin = 'Bitte Zahl der Säcke eintragen' + (palDa ? ' oder unten eine ganze Anbruchpalette antippen' : ''); hinRot = !!S.versuch; }
       else if (!mOk) hin = 'Bitte eine ganze Zahl ab 1 eintragen';
       else if (!palEinOk && !vorh) hin = S.artikel.sackKg ? (S.artikel.saecke ? 'Eine volle Palette hat ' + S.artikel.saecke + ' Säcke, hier müssen es weniger sein' : 'Das sind zu viele Säcke') : 'Bei diesem Artikel fehlt noch das Sackgewicht';
-      else if (bereit && !vorh && S.versuch === 'Auslagern') hin = 'Auf ' + S.platz.code + ' steht keine Anbruchpalette mit ' + saeckeText(m, true);
+      else if (bereit && !vorh && (S.versuch === 'Auslagern' || (S.user && S.user.darfAuslagern && bestandDa))) hin = plan.fehler;
+      else if (bereit) {
+        hin = (vorh ? 'Auslagern: ' + (plan.genau ? 'die ganze Anbruchpalette' : plan.voll ? 'eine volle Palette wird angebrochen' : 'kommt von der Anbruchpalette') + '. ' : '') +
+          (palEinOk ? 'Einlagern: wird eine Anbruchpalette.' : '');
+        hinRot = false;
+      }
     }
     else if (!ganz || m <= 0) hin = 'Menge muss größer als 0 sein';
     else if (bereit && S.anbruch && !$('kg').value.trim()) {
@@ -1031,7 +1101,7 @@
     var mw = $('mengeWert'), pro = okt ? (oktOk() ? oktGewicht() : 0) : proEinheit(S.artikel), mwText = '', abText = '';
     if (pal) {
       pro = 1;
-      if (mOk && (palEinOk || vorh)) mwText = 'Anbruchpalette: ' + saeckeText(m) + ' = ' + kgSchoen(vorh ? palTreffer().kg : rund(m * S.artikel.sackKg));
+      if (mOk && (palEinOk || vorh)) mwText = saeckeText(m) + ' = ' + kgSchoen(vorh ? plan.kg : rund(m * S.artikel.sackKg));
     } else if (S.artikel && !sack && mOk) {
       if (pro) {
         mwText = m + ' ' + einh(m, S.artikel.einheit) + ' = ' + wertText(S.artikel, rund(m * pro));
@@ -1071,7 +1141,7 @@
       if (pal && e.anbruchPal.length) {
         var tippPal = document.createElement('div');
         tippPal.className = 'hinweis';
-        tippPal.textContent = 'Auf ' + S.platz.code + ' vorhanden, zum Auslagern antippen:';
+        tippPal.textContent = 'Auf ' + S.platz.code + ' vorhanden, ganze Anbruchpalette auslagern:';
         $('palChips').appendChild(tippPal);
         e.anbruchPal.forEach(function (p, i) {
           // Gleiche nur einmal, mit Anzahl
@@ -1180,15 +1250,25 @@
     });
   }
 
-  /** Rückfrage für eine Anbruchpalette mit n Säcken. */
+  /** Rückfrage für n einzelne Säcke bzw. eine Anbruchpalette mit n Säcken. */
   function palBuchen(aktion, n) {
-    var a = S.artikel, e = eintragVon(S.platz.code, a.nr), da = palTreffer(), raus = aktion === 'Auslagern';
-    if (raus && !da) { meldung('Auf ' + S.platz.code + ' steht keine Anbruchpalette mit ' + saeckeText(n, true) + '.', false); return; }
+    var a = S.artikel, e = eintragVon(S.platz.code, a.nr), da = palTreffer(), raus = aktion === 'Auslagern', plan = palPlan();
+    if (raus && !plan.raus) { meldung(plan.fehler, false); return; }
     if (aktion === 'Anfangsbestand' && da) { meldung('Diese Anbruchpalette ist auf ' + S.platz.code + ' schon erfasst. Eine zweite gleiche bitte mit „Einlagern“ buchen.', false); return; }
-    var kg = raus ? da.kg : rund(n * a.sackKg), warn = '';
+    var kg = raus ? plan.kg : rund(n * a.sackKg), warn = '';
     var vorher = gesamtWert(e), danach = rund(vorher + (raus ? -kg : kg));
-    var text = 'Anbruchpalette mit ' + saeckeText(n, true) + ' (' + kgSchoen(kg) + ') ' + a.name + (raus ? ' von ' : ' auf ') + mitName(S.platz) + '.' +
+    var teilweise = raus && !plan.genau;
+    var text = (teilweise ? saeckeText(n) : 'Anbruchpalette mit ' + saeckeText(n, true)) + ' (' + kgSchoen(kg) + ') ' + a.name + (raus ? ' von ' : ' auf ') + mitName(S.platz) + '.' +
       (e.ohne ? '' : ' Bestand dort ' + (wertText(a, vorher) || '0') + ' → ' + (wertText(a, danach) || '0') + '.');
+    if (teilweise) {
+      // So sieht der Platz danach aus
+      var pals = e.anbruchPal.slice();
+      plan.raus.forEach(function (p) { if (!p.voll) pals.splice(pals.map(function (x) { return x.saecke + '|' + x.kg; }).indexOf(p.saecke + '|' + p.kg), 1); });
+      if (plan.rest) pals.push(plan.rest);
+      pals.sort(function (x, y) { return y.saecke - x.saecke; });
+      var neuE = { menge: e.menge - (plan.voll ? 1 : 0), anbruch: [], anbruchPal: pals };
+      text += (plan.voll ? ' Eine volle Palette wird angebrochen.' : '') + ' Danach auf ' + S.platz.code + ': ' + bestandText(neuE, a.einheit) + '.';
+    }
     var fremd = S.bestand.filter(function (b) { return b.platz === S.platz.code && b.nr !== a.nr; });
     if (aktion === 'Einlagern' && fremd.length) warn = 'Achtung: ' + S.platz.code + ' ist schon belegt mit ' + belegtText(S.platz.code) + '. Trotzdem ' + a.name + ' dazu einlagern?';
     dialog(aktion === 'Anfangsbestand' ? 'Anfangsbestand erfassen' : aktion + ' bestätigen', (aktion === 'Anfangsbestand' ? 'Anfangsbestand' : aktion) + ': ' + text, warn, 'Bestätigen',
