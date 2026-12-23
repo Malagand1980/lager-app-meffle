@@ -401,7 +401,7 @@
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenAuf: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.8';
+  var APP_VERSION = '2.9';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
@@ -1814,7 +1814,7 @@
     zeigen($('seiteApp'), true);
     zeigen($('abmelden'), !S.demo);
     zeigen($('demoBanner'), S.demo);
-    $('werName').textContent = S.user.name;
+    $('werName').textContent = (S.user.admin ? 'Admin ' : '') + S.user.name;   // nur Anzeige, gebucht wird mit dem Namen
     $('alsName').textContent = S.user.name;
     zeigen($('btnAnf'), S.user.darfAnfangsbestand);
     zeigen($('btnEin'), !!S.user.darfEinlagern);
