@@ -356,7 +356,7 @@
   // In Google Apps Script gibt es google.script.run. Für eine lokale Vorschau gibt es eine Attrappe.
   // Adresse der Google-Web-App (Apps Script). Die installierbare Version auf GitHub
   // schickt ihre Anfragen dorthin. Bei einer neuen Bereitstellung bleibt sie gleich.
-  var API_URL = 'https://script.google.com/macros/s/AKfycbxW4f9TT5Ptin6qOjcw-27Hox5dAmaWtUs0qLg7ESmOnsRLAvSYr6xhrF4lX4eRnewU/exec';
+  var API_URL = 'https://script.google.com/macros/s/AKfycbz0zNakWKcEKjVxi8GmFQA1b3pHMSrookZcF6wCb4ZjO9jbcggymqMSlQ-dBGSTNFQ/exec';
 
   function server(fn) {
     var args = Array.prototype.slice.call(arguments, 1);
@@ -402,7 +402,7 @@
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenAuf: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.12';
+  var APP_VERSION = '2.13';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
