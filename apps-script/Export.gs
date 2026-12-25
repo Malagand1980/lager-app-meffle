@@ -1,7 +1,8 @@
 /**
  * Lager-App Meffle – Export (Schritt 4)
  * Fügt in der Tabelle ein Menü "Lager" hinzu. Die Dateien landen
- * im selben Drive-Ordner wie die Tabelle, mit Datum und Uhrzeit im Namen.
+ * neben der Tabelle, mit Datum und Uhrzeit im Namen: Bestand im Unterordner "Bestandsexporte",
+ * Buchungen im Unterordner "Buchungsexporte", die ganze Excel-Datei direkt bei der Tabelle.
  * CSV: Semikolon getrennt, UTF-8 – öffnet sich direkt in deutschem Excel.
  */
 
@@ -15,10 +16,18 @@ function onOpen() {
     .addToUi();
 }
 
-function exportOrdner_() {
+/** Ordner der Tabelle oder, mit Name, ein Unterordner darin. Fehlt der (oder liegt er im Papierkorb), wird er angelegt. */
+function exportOrdner_(unterordner) {
   var file = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId());
   var parents = file.getParents();
-  return parents.hasNext() ? parents.next() : DriveApp.getRootFolder();
+  var ordner = parents.hasNext() ? parents.next() : DriveApp.getRootFolder();
+  if (!unterordner) return ordner;
+  var treffer = ordner.getFoldersByName(unterordner);
+  while (treffer.hasNext()) {
+    var unter = treffer.next();
+    if (!unter.isTrashed()) return unter;
+  }
+  return ordner.createFolder(unterordner);
 }
 
 function zeitstempel_() {
@@ -30,15 +39,15 @@ function csvFeld_(v) {
   return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 
-function csvSpeichern_(name, zeilen) {
+function csvSpeichern_(name, unterordner, zeilen) {
   var text = '\uFEFF' + zeilen.map(function (r) { return r.map(csvFeld_).join(';'); }).join('\r\n');
-  var datei = exportOrdner_().createFile(name + '_' + zeitstempel_() + '.csv', text, 'text/csv');
-  fertig_(datei);
+  var datei = exportOrdner_(unterordner).createFile(name + '_' + zeitstempel_() + '.csv', text, 'text/csv');
+  fertig_(datei, unterordner);
 }
 
-function fertig_(datei) {
+function fertig_(datei, unterordner) {
   var html = HtmlService.createHtmlOutput(
-    '<p style="font-family:Arial">Gespeichert im Drive-Ordner:<br><b>' + datei.getName() + '</b></p>' +
+    '<p style="font-family:Arial">Gespeichert im Drive-Ordner' + (unterordner ? ' „' + unterordner + '“' : '') + ':<br><b>' + datei.getName() + '</b></p>' +
     '<p style="font-family:Arial"><a href="' + datei.getUrl() + '" target="_blank">Datei öffnen</a></p>'
   ).setWidth(380).setHeight(140);
   SpreadsheetApp.getUi().showModalDialog(html, 'Export fertig');
@@ -47,7 +56,7 @@ function fertig_(datei) {
 function exportBuchungenCsv() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Buchungen');
   var werte = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 20).getDisplayValues();
-  csvSpeichern_('Buchungen', werte.filter(function (r, i) { return i === 0 || r[0] !== ''; }));
+  csvSpeichern_('Buchungen', 'Buchungsexporte', werte.filter(function (r, i) { return i === 0 || r[0] !== ''; }));
 }
 
 function exportBestandCsv() {
@@ -69,7 +78,7 @@ function exportBestandCsv() {
       daten.push([b.platz, b.name, 'Anbruchsack', String(kg).replace('.', ','), b.lager, 1, '', '', '']);
     });
   });
-  csvSpeichern_('Bestand', kopf.concat(daten));
+  csvSpeichern_('Bestand', 'Bestandsexporte', kopf.concat(daten));
 }
 
 function exportExcel() {
