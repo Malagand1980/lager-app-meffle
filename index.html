@@ -424,7 +424,7 @@
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenAuf: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.18';
+  var APP_VERSION = '2.19';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
@@ -638,7 +638,7 @@
       });
     }).catch(function (e) { meldung(e.message, false); });
   }
-  /** Inhalt der E-Mail (gleich in index.html und Code.gs). d = { name, min, gesamt, fehlt, unter, plaetze: [{ platz, text }], wer, datum, zeit }, Mengen als fertiger Text */
+  /** Inhalt der E-Mail (gleich in index.html und Code.gs). d = { name, min, gesamt, fehlt, unter, plaetze: [{ platz, text }], rueckfragen: [Text], wer, datum, zeit }, Mengen als fertiger Text */
   function mailBetreff_(d) { return 'Materiallager: ' + d.name + (d.unter ? ' unter Mindestbestand' : ' auf Mindestbestand'); }
   function mailZeilen_(d) {
     return [['Artikel', d.name], ['Bestand gesamt', d.gesamt], ['Mindestbestand', d.min]]
@@ -647,16 +647,16 @@
   }
   function mailSatz_(d) { return 'im Materiallager / Kartonlager ist ein Artikel ' + (d.unter ? 'unter' : 'auf') + ' den Mindestbestand gefallen:'; }
   function mailFuss_(d) { return 'Gemeldet von ' + d.wer + ' am ' + d.datum + ' um ' + d.zeit + ' Uhr'; }
-  var MAIL_HINWEIS = 'Bitte auf diese E-Mail nicht antworten. Rückfragen bitte ausschließlich über 3CX, Telefon Kurzwahl 36.';
+  function mailHinweis_(d) { return 'Bitte auf diese E-Mail nicht antworten.' + (d.rueckfragen.length ? ' Rückfragen bitte ausschließlich über 3CX, Telefon ' + d.rueckfragen.join(', alternativ ') + '.' : ''); }
   function mailText_(d) {
-    return MAIL_HINWEIS + '\n\nHallo,\n' + mailSatz_(d) + '\nStand: ' + d.datum + '\n\n' +
+    return mailHinweis_(d) + '\n\nHallo,\n' + mailSatz_(d) + '\nStand: ' + d.datum + '\n\n' +
       mailZeilen_(d).map(function (z) { return z[0] + ': ' + z[1].replace(/\n/g, ', '); }).join('\n') + '\n\n' + mailFuss_(d);
   }
   function mailHtml_(d) {
     function e(t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }).replace(/\n/g, '<br>'); }
     var stil = { 'Artikel': 'font-weight:bold', 'Bestand gesamt': 'font-weight:bold;color:' + (d.unter ? '#c62828' : '#b85c00'), 'Es fehlen': 'font-weight:bold' };
     return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.4;color:#222;max-width:560px">' +
-      '<div style="background:#fff3cd;border:2px solid #c49b2d;border-radius:6px;padding:10px 12px;margin:0 0 16px;font-weight:bold">' + e(MAIL_HINWEIS) + '</div>' +
+      '<div style="background:#fff3cd;border:2px solid #c49b2d;border-radius:6px;padding:10px 12px;margin:0 0 16px;font-weight:bold">' + e(mailHinweis_(d)) + '</div>' +
       '<div style="margin:0 0 8px">Hallo,</div><div style="margin:0 0 12px">' + e(mailSatz_(d)) + '<br><span style="color:#555">Stand: ' + e(d.datum) + '</span></div>' +
       '<table style="border-collapse:collapse;margin:0 0 16px">' + mailZeilen_(d).map(function (z) {
         return '<tr><td style="padding:6px 16px 6px 0;color:#555;vertical-align:top;white-space:nowrap">' + e(z[0]) + '</td><td style="padding:6px 0;' + (stil[z[0]] || '') + '">' + e(z[1]) + '</td></tr>';
@@ -806,7 +806,7 @@
       mailBuero: function (d) {
         if (d.senden) return { ok: true, text: 'Demo: Hier würde die E-Mail jetzt gesendet. Es wurde keine echte verschickt.' };
         var a = art(d.nr), jetzt = new Date(), da = imLager(a).n, kg = mindestEinheit(a.verpackung) === 'kg';
-        var m = { name: a.name, unter: da < a.mindest, gesamt: da ? mindestText(a.verpackung, da) : 'nichts mehr da', min: mindestText(a.verpackung, a.mindest), fehlt: mindestText(a.verpackung, rund(a.mindest - da)), wer: 'Demo',
+        var m = { name: a.name, unter: da < a.mindest, gesamt: da ? mindestText(a.verpackung, da) : 'nichts mehr da', min: mindestText(a.verpackung, a.mindest), fehlt: mindestText(a.verpackung, rund(a.mindest - da)), rueckfragen: ['Kurzwahl 1 (Beispiel)', 'Kurzwahl 2 (Beispiel)'], wer: 'Demo',
           datum: jetzt.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }), zeit: jetzt.toLocaleTimeString('de-DE').slice(0, 5),
           plaetze: S.bestand.filter(function (b) { return b.nr === a.nr && (kg ? gesamtWert(b) : b.menge); }).map(function (b) { return { platz: b.platz, text: mindestText(a.verpackung, kg ? gesamtWert(b) : b.menge) }; }) };
         return { an: d.empfaenger, betreff: mailBetreff_(m), html: mailHtml_(m) };
