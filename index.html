@@ -173,7 +173,15 @@
   .dlgBox h3 { margin: 0 0 10px; font-size: 20px; }
   .dlgBox p { font-size: 18px; line-height: 1.4; margin: 0 0 12px; }
   .warnbox { background: rgba(196,155,45,.15); border: 1px solid #c49b2d; color: #f6dc8f; border-radius: 8px; padding: 10px 12px; font-size: 15px; margin-bottom: 12px; }
-  .dlgKnoepfe { display: flex; gap: 10px; }
+  .dlgBox { max-height: 100%; overflow-y: auto; }
+  #dlgAuswahl label { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; padding: 12px; border: 1px solid #555e63; border-radius: 10px; font-size: 18px; overflow-wrap: anywhere; }
+  #dlgAuswahl input { width: 24px; height: 24px; flex: none; margin: 0; padding: 0; accent-color: var(--btn-green); }
+  #dlgHtml { background: #fff; color: #222; border-radius: 8px; padding: 12px; margin-bottom: 14px; overflow-wrap: anywhere; }
+  #dlgHtml td { border: 0; }
+  .dlgKnoepfe button:disabled { opacity: .45; }
+  .mailBtn { display: block; margin: 6px 0 12px; padding: 10px 14px; font-size: 15px; font-weight: 700; border-radius: 8px; border: 1px solid #ff8a7a; background: transparent; color: #ffd1c9; }
+  .mailBtn:last-child { margin-bottom: 2px; }
+  .dlgKnoepfe { display: flex; gap: 10px; position: sticky; bottom: -18px; margin: 0 -18px -18px; padding: 10px 18px 18px; background: #22292d; }
   .dlgKnoepfe button { flex: 1; padding: 16px; font-size: 18px; font-weight: 700; border-radius: 10px; border: 1px solid #555e63; background: #32393d; color: #fff; }
   .dlgKnoepfe .dlgOk { background: #1d4f7c; border-color: #1d4f7c; }
   .dlgKnoepfe .dlgOk.ein { background: var(--btn-green); border-color: var(--btn-green); }
@@ -355,6 +363,8 @@
   <div class="dlgBox">
     <h3 id="dlgTitel"></h3>
     <p id="dlgText"></p>
+    <div id="dlgAuswahl"></div>
+    <div id="dlgHtml" class="versteckt"></div>
     <div id="dlgWarn" class="warnbox versteckt"></div>
     <div class="dlgKnoepfe"><button type="button" id="dlgAb">Abbrechen</button><button type="button" id="dlgOk" class="dlgOk">Bestätigen</button></div>
   </div>
@@ -414,7 +424,7 @@
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenAuf: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.17';
+  var APP_VERSION = '2.18';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
@@ -469,8 +479,15 @@
   }
 
   // ---------- Bestätigungs-Dialog ----------
-  var dlgFertig = null;
-  function dialog(titel, text, warnung, okText, okKlasse, nurOk) {
+  var dlgFertig = null, dlgNamen = null;
+  /** mehr: { auswahl: [Namen] } zum Ankreuzen, Ergebnis ist dann die Liste der angekreuzten; { html } zeigt eine Vorschau. */
+  function dialog(titel, text, warnung, okText, okKlasse, nurOk, mehr) {
+    mehr = mehr || {};
+    dlgNamen = mehr.auswahl || null;
+    $('dlgAuswahl').innerHTML = (dlgNamen || []).map(function (n) { return '<label><input type="checkbox">' + esc(n) + '</label>'; }).join('');
+    $('dlgHtml').innerHTML = mehr.html || '';
+    zeigen($('dlgHtml'), !!mehr.html);
+    $('dlgOk').disabled = !!dlgNamen;
     zeigen($('dlgAb'), !nurOk);
     $('dlgTitel').textContent = titel;
     $('dlgText').textContent = text;
@@ -479,7 +496,12 @@
     $('dlgOk').textContent = okText || 'Bestätigen';
     $('dlgOk').className = 'dlgOk ' + (okKlasse || '');
     zeigen($('dialog'), true);
+    document.querySelector('.dlgBox').scrollTop = 0;
     return new Promise(function (resolve) { dlgFertig = resolve; });
+  }
+  function dlgAngekreuzt() {
+    var kaesten = $('dlgAuswahl').querySelectorAll('input');
+    return dlgNamen.filter(function (n, i) { return kaesten[i].checked; });
   }
   function dialogZu(ja) {
     zeigen($('dialog'), false);
@@ -585,8 +607,60 @@
       .sort(function (x, y) { return (x.kl === 'amMin') - (y.kl === 'amMin') || x.a.name.localeCompare(y.a.name, 'de', { numeric: true }); });
     $('mindestBox').innerHTML = l.length ? '<div class="minBox"><b>Mindestbestand</b><br>' + l.map(function (x) {
       var n = imLager(x.a).n;
-      return '<span class="' + x.kl + '">' + esc(x.a.name + ': ' + (n ? 'noch ' + mindestText(x.a.verpackung, n) : 'nichts mehr da') + ', Mindestbestand ' + mindestText(x.a.verpackung, x.a.mindest)) + '</span>';
-    }).join('<br>') + '</div>' : '';
+      return '<span class="' + x.kl + '">' + esc(x.a.name + ': ' + (n ? 'noch ' + mindestText(x.a.verpackung, n) : 'nichts mehr da') + ', Mindestbestand ' + mindestText(x.a.verpackung, x.a.mindest)) + '</span>' +
+        '<button type="button" class="mailBtn" data-nr="' + esc(x.a.nr) + '">✉ E-Mail ans Büro</button>';
+    }).join('') + '</div>' : '';
+  }
+
+  // ---------- E-Mail bei Mindestbestand ----------
+  /** Nach einer Buchung: Artikel a ist gerade auf oder unter den Mindestbestand gefallen (kl vorher = klVor)? Dann nachfragen. */
+  function mailAnbieten(a, klVor) {
+    var kl = mindestKl(a);
+    if (!kl || kl === klVor || klVor === 'unterMin' || !S.user || !S.user.buero.length) return;
+    var n = imLager(a).n;
+    dialog(mindestWort(kl), a.name + ': ' + (n ? 'noch ' + mindestText(a.verpackung, n) : 'nichts mehr da') + ', Mindestbestand ' + mindestText(a.verpackung, a.mindest) + '. Soll eine E-Mail ans Büro gesendet werden?', '', 'Ja, Empfänger wählen', 'ein')
+      .then(function (ja) { if (ja) mailSchreiben(a); });
+  }
+  /** Empfänger ankreuzen, Vorschau ansehen, dann senden oder abbrechen. */
+  function mailSchreiben(a) {
+    if (!S.user.buero.length) { meldung('In der Tabelle sind noch keine Empfänger eingetragen (Blatt „E-Mail Büro“).', false); return; }
+    dialog('E-Mail ans Büro: ' + a.name, 'Wer soll die E-Mail bekommen? Du kannst mehrere ankreuzen.', '', 'Weiter zur Vorschau', '', false, { auswahl: S.user.buero }).then(function (an) {
+      if (!an) return;
+      function mail(senden) { return server('mailBuero', { name: S.user.name, pin: S.user.pin, nr: a.nr, empfaenger: an, senden: senden }); }
+      meldung('Vorschau wird geladen …', true);
+      return mail(false).then(function (v) {
+        return dialog('E-Mail wirklich senden?', 'An: ' + v.an.join(', '), '', 'Senden', 'ein', false,
+          { html: '<div style="margin-bottom:12px;font-size:14px;color:#555">Betreff: <b style="color:#222">' + esc(v.betreff) + '</b></div>' + v.html });
+      }).then(function (ja) {
+        if (!ja) { meldung('Abgebrochen, es wurde keine E-Mail gesendet.', true); return; }
+        meldung('E-Mail wird gesendet …', true);
+        return mail(true).then(function (r) { meldung('✓ ' + r.text, true); });
+      });
+    }).catch(function (e) { meldung(e.message, false); });
+  }
+  /** Inhalt der E-Mail (gleich in index.html und Code.gs). d = { name, min, gesamt, fehlt, unter, plaetze: [{ platz, text }], wer, datum, zeit }, Mengen als fertiger Text */
+  function mailBetreff_(d) { return 'Materiallager: ' + d.name + (d.unter ? ' unter Mindestbestand' : ' auf Mindestbestand'); }
+  function mailZeilen_(d) {
+    return [['Artikel', d.name], ['Bestand gesamt', d.gesamt], ['Mindestbestand', d.min]]
+      .concat(d.unter ? [['Es fehlen', d.fehlt]] : [])
+      .concat([['Lagerplatz', d.plaetze.map(function (p) { return p.platz + ': ' + p.text; }).join('\n') || 'nirgends mehr']]);
+  }
+  function mailSatz_(d) { return 'im Materiallager / Kartonlager ist ein Artikel ' + (d.unter ? 'unter' : 'auf') + ' den Mindestbestand gefallen:'; }
+  function mailFuss_(d) { return 'Gemeldet von ' + d.wer + ' am ' + d.datum + ' um ' + d.zeit + ' Uhr'; }
+  var MAIL_HINWEIS = 'Bitte auf diese E-Mail nicht antworten. Rückfragen bitte ausschließlich über 3CX, Telefon Kurzwahl 36.';
+  function mailText_(d) {
+    return MAIL_HINWEIS + '\n\nHallo,\n' + mailSatz_(d) + '\nStand: ' + d.datum + '\n\n' +
+      mailZeilen_(d).map(function (z) { return z[0] + ': ' + z[1].replace(/\n/g, ', '); }).join('\n') + '\n\n' + mailFuss_(d);
+  }
+  function mailHtml_(d) {
+    function e(t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }).replace(/\n/g, '<br>'); }
+    var stil = { 'Artikel': 'font-weight:bold', 'Bestand gesamt': 'font-weight:bold;color:' + (d.unter ? '#c62828' : '#b85c00'), 'Es fehlen': 'font-weight:bold' };
+    return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.4;color:#222;max-width:560px">' +
+      '<div style="background:#fff3cd;border:2px solid #c49b2d;border-radius:6px;padding:10px 12px;margin:0 0 16px;font-weight:bold">' + e(MAIL_HINWEIS) + '</div>' +
+      '<div style="margin:0 0 8px">Hallo,</div><div style="margin:0 0 12px">' + e(mailSatz_(d)) + '<br><span style="color:#555">Stand: ' + e(d.datum) + '</span></div>' +
+      '<table style="border-collapse:collapse;margin:0 0 16px">' + mailZeilen_(d).map(function (z) {
+        return '<tr><td style="padding:6px 16px 6px 0;color:#555;vertical-align:top;white-space:nowrap">' + e(z[0]) + '</td><td style="padding:6px 0;' + (stil[z[0]] || '') + '">' + e(z[1]) + '</td></tr>';
+      }).join('') + '</table><div style="color:#555;font-size:13px">' + e(mailFuss_(d)) + '</div></div>';
   }
   function artikelVon(nr) { return S.stamm.artikel.filter(function (x) { return x.nr === nr; })[0]; }
   /** Kilo bzw. Stück, die beim Auslagern von m Paletten abgehen (Anteil an dem, was dort liegt). */
@@ -728,7 +802,15 @@
     }
     return {
       getStammdaten: function () { return { plaetze: plaetze.map(function (p) { return { code: p.code, name: p.name, lager: p.lager }; }), artikel: artikel.slice(), mitarbeiter: ['Demo'] }; },
-      login: function () { return { name: 'Demo', darfAnfangsbestand: true, darfStammdaten: true, darfMaterial: true, darfEinlagern: true, darfAuslagern: true, admin: true }; },
+      login: function () { return { name: 'Demo', darfAnfangsbestand: true, darfStammdaten: true, darfMaterial: true, darfEinlagern: true, darfAuslagern: true, admin: true, buero: ['Empfänger 1 (Beispiel)', 'Empfänger 2 (Beispiel)', 'Empfänger 3 (Beispiel)'] }; },
+      mailBuero: function (d) {
+        if (d.senden) return { ok: true, text: 'Demo: Hier würde die E-Mail jetzt gesendet. Es wurde keine echte verschickt.' };
+        var a = art(d.nr), jetzt = new Date(), da = imLager(a).n, kg = mindestEinheit(a.verpackung) === 'kg';
+        var m = { name: a.name, unter: da < a.mindest, gesamt: da ? mindestText(a.verpackung, da) : 'nichts mehr da', min: mindestText(a.verpackung, a.mindest), fehlt: mindestText(a.verpackung, rund(a.mindest - da)), wer: 'Demo',
+          datum: jetzt.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }), zeit: jetzt.toLocaleTimeString('de-DE').slice(0, 5),
+          plaetze: S.bestand.filter(function (b) { return b.nr === a.nr && (kg ? gesamtWert(b) : b.menge); }).map(function (b) { return { platz: b.platz, text: mindestText(a.verpackung, kg ? gesamtWert(b) : b.menge) }; }) };
+        return { an: d.empfaenger, betreff: mailBetreff_(m), html: mailHtml_(m) };
+      },
       getBestand: function () {
         var m = map(), l = {};
         Object.keys(m).forEach(function (k) {
@@ -1428,7 +1510,7 @@
 
   function senden(aktion, menge) {
     var knopf = { Einlagern: 'btnEin', Auslagern: 'btnAus', Anfangsbestand: 'btnAnf' }[aktion];
-    var alt = $(knopf).textContent;
+    var alt = $(knopf).textContent, art = S.artikel, klVor = mindestKl(art), gebucht = false;
     S.busy = true;
     aktualisieren();
     $(knopf).textContent = 'Wird gebucht …';
@@ -1445,13 +1527,14 @@
       $('menge').value = 1;
       feldPlatz.setzen(null);
       feldArtikel.setzen(null);
-      return ladeBestand();
+      return ladeBestand().then(function () { gebucht = true; });
     }).catch(function (e) {
       meldung(e.message, false);
     }).then(function () {
       S.busy = false;
       $(knopf).textContent = alt;
       aktualisieren();
+      if (gebucht) mailAnbieten(art, klVor);
     });
   }
 
@@ -1627,8 +1710,10 @@
       .then(function (ja) {
         if (!ja) return;
         $('verlaufListe').querySelectorAll('.stornoBtn').forEach(function (b) { b.disabled = true; });
+        var art = artikelVon(r.nr), klVor = mindestKl(art);
         server('stornieren', { name: S.user.name, pin: S.user.pin, geraet: geraetId(), zeile: r.zeile })
           .then(function (res) { meldung('✓ ' + res.text, true); return ladeBestand(); })
+          .then(function () { mailAnbieten(art, klVor); })
           .catch(function (e) { meldung(e.message, false); })
           .then(function () { verlaufNamen(); ladeVerlauf(); });
       });
@@ -1948,7 +2033,7 @@
 
   function benutzer(u, pin) {
     return { name: u.name, pin: pin, darfAnfangsbestand: u.darfAnfangsbestand, darfStammdaten: u.darfStammdaten, darfMaterial: !!u.darfMaterial,
-      darfEinlagern: u.darfEinlagern, darfAuslagern: u.darfAuslagern, admin: !!u.admin };
+      darfEinlagern: u.darfEinlagern, darfAuslagern: u.darfAuslagern, admin: !!u.admin, buero: u.buero || [] };
   }
 
   function anmelden() {
@@ -1991,7 +2076,8 @@
     $('abmelden').addEventListener('click', function () {
       localStorage.removeItem(SPEICHER + '.user'); S.user = null; zeigeLogin();
     });
-    $('dlgOk').addEventListener('click', function () { dialogZu(true); });
+    $('dlgOk').addEventListener('click', function () { dialogZu(dlgNamen ? dlgAngekreuzt() : true); });
+    $('dlgAuswahl').addEventListener('change', function () { $('dlgOk').disabled = !dlgAngekreuzt().length; });
     $('dlgAb').addEventListener('click', function () { dialogZu(false); });
     waechterAn();
     document.addEventListener('pointerup', waechterAn);
@@ -2026,6 +2112,10 @@
     });
     // Gesamtlisten sind beim Öffnen der App zu. Merken, welche aufgeklappt wurde, sonst geht sie beim nächsten Laden des Bestands wieder zu
     $('bestandListe').addEventListener('toggle', function (e) { if (e.target.dataset.art) S.summenAuf[e.target.dataset.art] = e.target.open; }, true);
+    $('mindestBox').addEventListener('click', function (e) {
+      var k = e.target.closest('.mailBtn');
+      if (k) mailSchreiben(artikelVon(k.dataset.nr));
+    });
     $('bestandListe').addEventListener('click', function (e) {
       var tr = e.target.closest('tr.tippbar');
       if (tr) zumBuchen(tr.dataset.platz, tr.dataset.nr, tr.dataset.saecke);

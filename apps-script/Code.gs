@@ -11,7 +11,8 @@ var BLATT = {
   ARTIKEL: 'Artikel (Material)',
   ARTIKEL_ALT: 'Artikel',               // so hieß das Blatt früher, da standen auch die Kartonagen darin
   KARTONAGEN: 'Artikel (Kartonagen)',
-  MITARBEITER: 'Mitarbeiter'
+  MITARBEITER: 'Mitarbeiter',
+  BUERO: 'E-Mail Büro'                  // A Name, B E-Mail-Adresse, C Aktiv (leer = ja). Adressen stehen nur hier, nie im Code
 };
 
 // Verpackungsarten im Blatt Artikel (Material), Spalte F, und was daraus folgt
@@ -54,7 +55,7 @@ function apiFunktionen_() {
     getStammdaten: getStammdaten, login: login, getBestand: getBestand,
     getLetzteBuchungen: getLetzteBuchungen, getVerlaufNamen: getVerlaufNamen, buchen: buchen, anlegen: anlegen,
     materialSpeichern: materialSpeichern,
-    stornieren: stornieren, getVerwendungen: getVerwendungen
+    stornieren: stornieren, getVerwendungen: getVerwendungen, mailBuero: mailBuero
   };
 }
 
@@ -436,8 +437,11 @@ function getStammdaten() {
   return { plaetze: plaetze, artikel: artikel, mitarbeiter: mitarbeiter };
 }
 
+/** Rechte des Mitarbeiters, dazu die Namen (ohne Adressen), an die eine E-Mail gehen kann. */
 function login(name, pin) {
-  return mitarbeiterPruefen_(name, pin);
+  var ma = mitarbeiterPruefen_(name, pin);
+  ma.buero = bueroListe_().map(function (b) { return b.name; });
+  return ma;
 }
 
 /**
@@ -1077,4 +1081,89 @@ function stornieren(daten) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ---------- E-Mail bei Mindestbestand ----------
+
+/**
+ * Einmal im Editor ausführen, bevor diese Version bereitgestellt wird: Google fragt dann nach der Erlaubnis, E-Mails zu senden.
+ * Ohne diese Erlaubnis startet die Web-App nicht. Es wird dabei keine E-Mail verschickt.
+ */
+function mailErlauben() {
+  console.log('Erlaubnis ist da. Heute noch möglich: ' + MailApp.getRemainingDailyQuota() + ' E-Mails.');
+}
+
+/** Blatt „E-Mail Büro“: A Name, B E-Mail-Adresse, C Aktiv (leer zählt als ja). Fehlt das Blatt, gibt es keine Empfänger. */
+function bueroListe_() {
+  if (!gibtEs_(BLATT.BUERO)) return [];
+  return zeilen_(BLATT.BUERO, 3)
+    .filter(function (r) { return r[1].trim() && (!r[2].trim() || istJa_(r[2])); })
+    .map(function (r) { return { name: r[0].trim(), mail: r[1].trim() }; });
+}
+
+function mindestText_(verpackung, n) {
+  return n.toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' ' + ({ Paletten: n === 1 ? 'Palette' : 'Paletten', 'Säcke': n === 1 ? 'Sack' : 'Säcke' }[mindestEinheit_(verpackung)] || 'kg');
+}
+
+/**
+ * daten: { name, pin, nr (Artikel), empfaenger: [Namen aus dem Blatt „E-Mail Büro“], senden }
+ * senden = false liefert nur die Vorschau. Verschickt wird über das Google-Konto, unter dem die Web-App läuft.
+ */
+function mailBuero(daten) {
+  var ma = mitarbeiterPruefen_(daten.name, daten.pin);
+  var art = getStammdaten().artikel.filter(function (a) { return a.nr === daten.nr; })[0];
+  if (!art) throw new Error('Artikel nicht gefunden.');
+  if (!(art.mindest > 0)) throw new Error('Für ' + art.name + ' ist kein Mindestbestand eingetragen.');
+  var wahl = Array.isArray(daten.empfaenger) ? daten.empfaenger.map(String) : [];
+  var an = bueroListe_().filter(function (b) { return wahl.indexOf(b.name) >= 0; });
+  if (!an.length) throw new Error('Bitte mindestens einen Empfänger ankreuzen.');
+
+  // Bestand aller Plätze zusammen, gezählt wie in der App (Anbruchpaletten zählen, angebrochene Farbsäcke nicht)
+  var inKilo = mindestEinheit_(art.verpackung) === 'kg', gesamt = 0, plaetze = [];
+  getBestand().filter(function (e) { return e.nr === art.nr; }).forEach(function (e) {
+    if (inKilo && e.ohne) throw new Error('Von ' + art.name + ' liegt Ware ohne Gewicht im Lager, der Vergleich mit dem Mindestbestand geht nicht.');
+    var n = !inKilo ? e.menge : rund_(e.kg + e.anbruchPal.reduce(function (s, p) { return s + p.kg; }, 0));
+    if (!n) return;
+    gesamt = rund_(gesamt + n);
+    plaetze.push({ platz: e.platz, text: mindestText_(art.verpackung, n) });
+  });
+  if (gesamt > art.mindest) throw new Error('Von ' + art.name + ' ist inzwischen wieder genug da (' + mindestText_(art.verpackung, gesamt) + ').');
+  var tz = Session.getScriptTimeZone(), jetzt = new Date();
+  var d = {
+    name: art.name, unter: gesamt < art.mindest, gesamt: gesamt ? mindestText_(art.verpackung, gesamt) : 'nichts mehr da',
+    min: mindestText_(art.verpackung, art.mindest), fehlt: mindestText_(art.verpackung, rund_(art.mindest - gesamt)), plaetze: plaetze,
+    wer: ma.name, datum: Utilities.formatDate(jetzt, tz, 'dd.MM.yyyy'), zeit: Utilities.formatDate(jetzt, tz, 'HH:mm')
+  };
+  var namen = an.map(function (b) { return b.name; });
+  if (daten.senden !== true) return { an: namen, betreff: mailBetreff_(d), html: mailHtml_(d) };
+  MailApp.sendEmail({
+    to: an.map(function (b) { return b.mail; }).join(','),
+    subject: mailBetreff_(d), body: mailText_(d), htmlBody: mailHtml_(d), name: 'Materiallager Meffle'
+  });
+  return { ok: true, text: 'E-Mail gesendet an ' + namen.join(', ') };
+}
+
+/** Inhalt der E-Mail (gleich in index.html und Code.gs). d = { name, min, gesamt, fehlt, unter, plaetze: [{ platz, text }], wer, datum, zeit }, Mengen als fertiger Text */
+function mailBetreff_(d) { return 'Materiallager: ' + d.name + (d.unter ? ' unter Mindestbestand' : ' auf Mindestbestand'); }
+function mailZeilen_(d) {
+  return [['Artikel', d.name], ['Bestand gesamt', d.gesamt], ['Mindestbestand', d.min]]
+    .concat(d.unter ? [['Es fehlen', d.fehlt]] : [])
+    .concat([['Lagerplatz', d.plaetze.map(function (p) { return p.platz + ': ' + p.text; }).join('\n') || 'nirgends mehr']]);
+}
+function mailSatz_(d) { return 'im Materiallager / Kartonlager ist ein Artikel ' + (d.unter ? 'unter' : 'auf') + ' den Mindestbestand gefallen:'; }
+function mailFuss_(d) { return 'Gemeldet von ' + d.wer + ' am ' + d.datum + ' um ' + d.zeit + ' Uhr'; }
+var MAIL_HINWEIS = 'Bitte auf diese E-Mail nicht antworten. Rückfragen bitte ausschließlich über 3CX, Telefon Kurzwahl 36.';
+function mailText_(d) {
+  return MAIL_HINWEIS + '\n\nHallo,\n' + mailSatz_(d) + '\nStand: ' + d.datum + '\n\n' +
+    mailZeilen_(d).map(function (z) { return z[0] + ': ' + z[1].replace(/\n/g, ', '); }).join('\n') + '\n\n' + mailFuss_(d);
+}
+function mailHtml_(d) {
+  function e(t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }).replace(/\n/g, '<br>'); }
+  var stil = { 'Artikel': 'font-weight:bold', 'Bestand gesamt': 'font-weight:bold;color:' + (d.unter ? '#c62828' : '#b85c00'), 'Es fehlen': 'font-weight:bold' };
+  return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.4;color:#222;max-width:560px">' +
+    '<div style="background:#fff3cd;border:2px solid #c49b2d;border-radius:6px;padding:10px 12px;margin:0 0 16px;font-weight:bold">' + e(MAIL_HINWEIS) + '</div>' +
+    '<div style="margin:0 0 8px">Hallo,</div><div style="margin:0 0 12px">' + e(mailSatz_(d)) + '<br><span style="color:#555">Stand: ' + e(d.datum) + '</span></div>' +
+    '<table style="border-collapse:collapse;margin:0 0 16px">' + mailZeilen_(d).map(function (z) {
+      return '<tr><td style="padding:6px 16px 6px 0;color:#555;vertical-align:top;white-space:nowrap">' + e(z[0]) + '</td><td style="padding:6px 0;' + (stil[z[0]] || '') + '">' + e(z[1]) + '</td></tr>';
+    }).join('') + '</table><div style="color:#555;font-size:13px">' + e(mailFuss_(d)) + '</div></div>';
 }
