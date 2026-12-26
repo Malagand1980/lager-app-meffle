@@ -13,8 +13,13 @@
   .eingabe h1 { font-size: 20px; margin: 0 0 8px; }
   .eingabe p { margin: 6px 0; font-size: 14px; line-height: 1.4; }
   textarea { width: 100%; height: 180px; font: 16px monospace; padding: 8px; margin: 8px 0; }
-  button { font-size: 16px; padding: 10px 16px; margin-right: 8px; border-radius: 8px; border: 1px solid #888; background: #f6f6f6; cursor: pointer; }
+  button { font-size: 16px; padding: 10px 16px; margin: 0 8px 8px 0; border-radius: 8px; border: 1px solid #888; background: #f6f6f6; cursor: pointer; }
   button.haupt { background: #1f6f43; color: #fff; border-color: #1f6f43; }
+  .felder { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 12px 0; }
+  .felder label { font-size: 14px; flex: 1 1 200px; }
+  .felder label.kurz { flex: 0 1 130px; }
+  .felder button { margin-bottom: 0; }
+  .felder input { display: block; width: 100%; font-size: 18px; padding: 9px; margin-top: 4px; border: 1px solid #888; border-radius: 8px; }
   #fehler { color: #b00020; font-size: 14px; }
   .seite { width: 297mm; height: 210mm; background: #fff; margin: 0 auto 10mm; display: grid;
            grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; page-break-after: always; break-after: page; }
@@ -40,12 +45,18 @@
 <body>
 <div class="eingabe">
   <h1>PIN-Karten für die Lager-App</h1>
-  <p>Pro Zeile einen Namen und die PIN aus dem Blatt „Mitarbeiter“ eintragen, getrennt durch Semikolon oder Tab, zum Beispiel <b>Cindy; 1234</b>. Du kannst die beiden Spalten Name und PIN auch direkt aus der Tabelle kopieren und hier einfügen.</p>
+  <p>Name und PIN eintippen und „Karte hinzufügen“ drücken. Für weitere Mitarbeiter einfach wiederholen, dann drucken.</p>
+  <form class="felder" id="einzeln" autocomplete="off">
+    <label>Name<input id="name" autocomplete="off" spellcheck="false"></label>
+    <label class="kurz">PIN<input id="pin" inputmode="numeric" autocomplete="off"></label>
+    <button class="haupt" type="submit">Karte hinzufügen</button>
+  </form>
+  <p>Mehrere auf einmal: In der Tabelle im Blatt „Mitarbeiter“ die Spalten Name und PIN kopieren und hier einfügen. Die Überschrift wird übersprungen. Pro Zeile eine Person, zum Beispiel <b>Cindy; 1234</b>.</p>
   <p>Die Angaben bleiben nur in diesem Fenster. Sie werden nirgends gespeichert oder verschickt und sind beim Schließen weg.</p>
   <textarea id="liste" autocomplete="off" spellcheck="false" placeholder="Name; PIN"></textarea>
   <div id="fehler"></div>
-  <button class="haupt" id="erstellen">Karten erstellen</button>
-  <button id="drucken">Drucken / als PDF speichern</button>
+  <button id="erstellen">Karten erstellen</button>
+  <button class="haupt" id="drucken">Drucken / als PDF speichern</button>
   <p class="klein">Beim Drucken „Querformat“ und Ränder „Keine“ wählen. Vier Karten pro A4-Seite, an den gestrichelten Linien ausschneiden.</p>
 </div>
 <div id="seiten"></div>
@@ -69,6 +80,7 @@
     document.getElementById('liste').value.split(/\r?\n/).forEach(function (z, i) {
       if (!z.trim()) return;
       var t = z.split(/[;\t]/).map(function (s) { return s.trim(); }).filter(Boolean);
+      if (/^name$/i.test(t[0]) && /^pin$/i.test(t[1] || '')) return;   // mitkopierte Überschrift
       if (t.length < 2) fehler.push('Zeile ' + (i + 1) + ': Name und PIN fehlen.');
       else leute.push({ name: t[0], pin: t[1] });
     });
@@ -80,6 +92,20 @@
     document.getElementById('seiten').innerHTML = html;
     return leute.length;
   }
+  document.getElementById('einzeln').onsubmit = function (e) {
+    e.preventDefault();
+    var name = document.getElementById('name'), pin = document.getElementById('pin'), liste = document.getElementById('liste');
+    var n = name.value.replace(/[;\t]/g, ' ').trim(), p = pin.value.replace(/[;\t]/g, ' ').trim();
+    if (!n || !p) {
+      document.getElementById('fehler').textContent = 'Bitte Name und PIN eintragen.';
+      (n ? pin : name).focus();
+      return;
+    }
+    liste.value = (liste.value.trim() ? liste.value.replace(/\s+$/, '') + '\n' : '') + n + '; ' + p;
+    name.value = pin.value = '';
+    erstellen();
+    name.focus();
+  };
   document.getElementById('erstellen').onclick = erstellen;
   document.getElementById('drucken').onclick = function () { if (erstellen()) window.print(); };
 })();
