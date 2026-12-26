@@ -307,8 +307,8 @@
         <p class="klein"><span class="pflicht">*</span> Pflichtfeld</p>
       </div>
       <div class="karte">
-        <h2 style="margin:0 0 10px">Vorhandene Artikel</h2>
-        <div class="such"><input id="matSuche" placeholder="Artikel suchen" autocomplete="off"></div>
+        <h2 style="margin:0 0 10px" id="matListeTitel">Vorhandene Materialien</h2>
+        <div class="such"><input id="matSuche" placeholder="Material suchen" autocomplete="off"></div>
         <button class="zweit versteckt" id="matNurOffene" type="button"></button>
         <div id="matListe" style="margin-top:10px"></div>
       </div>
@@ -402,7 +402,7 @@
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenAuf: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.14';
+  var APP_VERSION = '2.15';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
@@ -1581,10 +1581,14 @@
     document.querySelectorAll('#matTyp button').forEach(function (b) { b.classList.toggle('aktiv', b.dataset.t === t); });
     $('matNameZusatz').textContent = t === 'Kartonagen' ? 'Größe' : 'Materialnummer';
     zeigen($('matVerpBox'), t === 'Material');
+    $('matListeTitel').textContent = t === 'Kartonagen' ? 'Vorhandene Kartonagen' : 'Vorhandene Materialien';
+    $('matSuche').placeholder = t === 'Kartonagen' ? 'Karton suchen' : 'Material suchen';
   }
+  /** Unter welchem der beiden Knöpfe steht der Artikel? */
+  function matTypVon(a) { return a.verpackung === 'Kartonagen' ? 'Kartonagen' : 'Material'; }
 
-  /** Formular leeren; mit Material m zum Ändern füllen. */
-  function matLeeren(m) {
+  /** Formular leeren; mit Artikel m zum Ändern füllen. typ = Knopf, der ohne m gewählt sein soll. */
+  function matLeeren(m, typ) {
     felderLeeren(['matName', 'matSack', 'matAnzahl', 'matGewicht']);
     S.matVersuch = false;
     S.matAlt = m || null;
@@ -1593,7 +1597,7 @@
     $('matName').readOnly = !!m;
     $('btnMat').textContent = m ? 'Änderung speichern' : 'Anlegen';
     zeigen($('matAbbruch'), !!m);
-    matTypSetzen(m && m.verpackung === 'Kartonagen' ? 'Kartonagen' : 'Material');
+    matTypSetzen(m ? matTypVon(m) : typ || 'Material');
     $('matVerp').value = '';
     if (m) {
       $('matName').value = m.name;
@@ -1634,8 +1638,9 @@
     $('matName').placeholder = verp ? VERPACKUNG[verp].beispiel : 'Name des Materials';
     $('matVerpHinweis').textContent = verp ? 'Gehört auf einen ' + VERPACKUNG[verp].platz + '.' : 'Bitte wählen, dann erscheinen die passenden Felder.';
 
-    var doppelt = !S.matAlt && !!name && S.stamm.artikel.some(function (a) { return a.name.toLowerCase() === name.toLowerCase(); });
-    $('matNameHinweis').textContent = doppelt ? name + ' gibt es schon. Zum Ändern unten in der Liste antippen.' : '';
+    var gleich = S.matAlt || !name ? null : S.stamm.artikel.filter(function (a) { return a.name.toLowerCase() === name.toLowerCase(); })[0];
+    var doppelt = !!gleich;
+    $('matNameHinweis').textContent = doppelt ? name + ' gibt es schon' + (matTypVon(gleich) === S.matTyp ? '' : ' unter „' + matTypVon(gleich) + '“') + '. Zum Ändern ' + (matTypVon(gleich) === S.matTyp ? '' : 'oben „' + matTypVon(gleich) + '“ wählen und ') + 'unten in der Liste antippen.' : '';
     zeigen($('matNameHinweis'), doppelt);
 
     var sack = zahl($('matSack').value), anz = zahl($('matAnzahl').value), kg = zahl($('matGewicht').value);
@@ -1707,24 +1712,26 @@
   /** Fehlt noch eine Pflichtangabe? Ohne Verpackung lässt sich der Artikel nicht buchen. */
   function matOffen(a) { return !a.verpackung || !!matWiderspruch(a) || (a.verpackung === 'Säcke auf Palette' && !a.saecke); }
 
+  /** Liste unter dem Formular: nur Material oder nur Kartonagen, je nach Knopf oben. */
   function zeigeMaterial() {
-    var offen = S.stamm.artikel.filter(matOffen).length;
+    var alle = S.stamm.artikel.filter(function (a) { return matTypVon(a) === S.matTyp; });
+    var offen = alle.filter(matOffen).length;
     if (!offen) S.nurOffene = false;
-    $('matNurOffene').textContent = S.nurOffene ? 'Alle Artikel zeigen' : 'Nur unvollständige oder falsche zeigen (' + offen + ')';
+    $('matNurOffene').textContent = S.nurOffene ? (S.matTyp === 'Kartonagen' ? 'Alle Kartonagen zeigen' : 'Alle Materialien zeigen') : 'Nur unvollständige oder falsche zeigen (' + offen + ')';
     zeigen($('matNurOffene'), offen > 0);
     var q = $('matSuche').value.trim().toLowerCase();
-    var l = S.stamm.artikel.filter(function (a) { return a.name.toLowerCase().indexOf(q) >= 0 && (!S.nurOffene || matOffen(a)); })
+    var l = alle.filter(function (a) { return a.name.toLowerCase().indexOf(q) >= 0 && (!S.nurOffene || matOffen(a)); })
       .sort(function (a, b) { return a.name.localeCompare(b.name, 'de', { numeric: true }); });
     var gruppe = '';
-    // Widersprüchliche Angaben ganz oben, dann Material, dann Kartonagen
-    function rang(a) { return matWiderspruch(a) ? 0 : a.lager === 'Verpackung' ? 2 : 1; }
+    // Widersprüchliche Angaben ganz oben
+    function rang(a) { return matWiderspruch(a) ? 0 : 1; }
     l.sort(function (a, b) { return rang(a) - rang(b); });
     $('matListe').innerHTML = l.length ? '<table>' + l.map(function (a) {
-      var falsch = matWiderspruch(a), g = ['Bitte prüfen', 'Material', 'Kartonagen'][rang(a)];
+      var falsch = matWiderspruch(a), g = ['Bitte prüfen', S.matTyp][rang(a)];
       var kopf = g === gruppe ? '' : '<tr class="gruppe"><td colspan="2">' + g + '</td></tr>';
       gruppe = g;
       return kopf + '<tr class="tippbar" data-nr="' + esc(a.nr) + '"><td><b>' + esc(a.name) + '</b><br>' + (falsch ? '<span class="falsch">Passt nicht zusammen: ' + esc(falsch) + '</span>' : '<span class="klein">' + esc(matText(a)) + '</span>') + '</td><td class="zahl"><button type="button" class="stornoBtn" style="color:#f4f7f8;border-color:#555e63">Ändern</button></td></tr>';
-    }).join('') + '</table>' : '<p class="klein">' + (q ? 'Keine Treffer' : 'Noch kein Artikel angelegt') + '</p>';
+    }).join('') + '</table>' : '<p class="klein">' + (q ? 'Keine Treffer' : S.matTyp === 'Kartonagen' ? 'Noch keine Kartonagen angelegt' : 'Noch kein Material angelegt') + '</p>';
   }
 
   function matSpeichern() {
@@ -1739,7 +1746,7 @@
       gewicht: aufPal || verp === 'Octabin' ? $('matGewicht').value : ''
     }).then(function (r) {
       meldung('✓ ' + r.text, true);
-      matLeeren();
+      matLeeren(null, S.matTyp);
       return stammNeu();
     }).catch(function (e) { meldung(e.message, false); })
       .then(function () { S.busy = false; matPruefen(); zeigeMaterial(); });
@@ -1991,10 +1998,12 @@
         matTypSetzen(b.dataset.t);
         $('matVerp').value = '';
         verpackungGewechselt();
+        $('matSuche').value = '';
+        zeigeMaterial();
       });
     });
     $('btnMat').addEventListener('click', matSpeichern);
-    $('matAbbruch').addEventListener('click', function () { matLeeren(); });
+    $('matAbbruch').addEventListener('click', function () { matLeeren(null, S.matTyp); });
     $('matSuche').addEventListener('input', zeigeMaterial);
     $('matNurOffene').addEventListener('click', function () { S.nurOffene = !S.nurOffene; zeigeMaterial(); });
     $('matListe').addEventListener('click', function (e) {
