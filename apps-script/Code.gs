@@ -1145,13 +1145,14 @@ function mailBuero(daten) {
   if (daten.senden !== true) return { an: namen, betreff: mailBetreff_(d), html: mailHtml_(d) };
   MailApp.sendEmail({
     to: an.map(function (b) { return b.mail; }).join(','),
-    subject: mailBetreff_(d), body: mailText_(d), htmlBody: mailHtml_(d), name: 'Materiallager Meffle'
+    subject: mailBetreff_(d), body: mailText_(d), htmlBody: mailHtml_(d), name: MAIL_ABSENDER
   });
   return { ok: true, text: 'E-Mail gesendet an ' + namen.join(', ') };
 }
 
 /** Inhalt der E-Mail (gleich in index.html und Code.gs). d = { name, min, gesamt, fehlt, unter, plaetze: [{ platz, text }], rueckfragen: [Text], wer, datum, zeit }, Mengen als fertiger Text */
-function mailBetreff_(d) { return 'Materiallager: ' + d.name + (d.unter ? ' unter Mindestbestand' : ' auf Mindestbestand'); }
+var MAIL_ABSENDER = 'Materiallager / Kartonlager';
+function mailBetreff_(d) { return MAIL_ABSENDER + ': ' + d.name + (d.unter ? ' unter Mindestbestand' : ' auf Mindestbestand'); }
 function mailZeilen_(d) {
   return [['Artikel', d.name], ['Bestand gesamt', d.gesamt], ['Mindestbestand', d.min]]
     .concat(d.unter ? [['Es fehlen', d.fehlt]] : [])

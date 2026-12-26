@@ -424,7 +424,7 @@
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenAuf: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.19';
+  var APP_VERSION = '2.20';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
@@ -630,7 +630,7 @@
       meldung('Vorschau wird geladen …', true);
       return mail(false).then(function (v) {
         return dialog('E-Mail wirklich senden?', 'An: ' + v.an.join(', '), '', 'Senden', 'ein', false,
-          { html: '<div style="margin-bottom:12px;font-size:14px;color:#555">Betreff: <b style="color:#222">' + esc(v.betreff) + '</b></div>' + v.html });
+          { html: '<div style="margin-bottom:12px;font-size:14px;color:#555">Absender: <b style="color:#222">' + MAIL_ABSENDER + '</b><br>Betreff: <b style="color:#222">' + esc(v.betreff) + '</b></div>' + v.html });
       }).then(function (ja) {
         if (!ja) { meldung('Abgebrochen, es wurde keine E-Mail gesendet.', true); return; }
         meldung('E-Mail wird gesendet …', true);
@@ -639,7 +639,8 @@
     }).catch(function (e) { meldung(e.message, false); });
   }
   /** Inhalt der E-Mail (gleich in index.html und Code.gs). d = { name, min, gesamt, fehlt, unter, plaetze: [{ platz, text }], rueckfragen: [Text], wer, datum, zeit }, Mengen als fertiger Text */
-  function mailBetreff_(d) { return 'Materiallager: ' + d.name + (d.unter ? ' unter Mindestbestand' : ' auf Mindestbestand'); }
+  var MAIL_ABSENDER = 'Materiallager / Kartonlager';
+  function mailBetreff_(d) { return MAIL_ABSENDER + ': ' + d.name + (d.unter ? ' unter Mindestbestand' : ' auf Mindestbestand'); }
   function mailZeilen_(d) {
     return [['Artikel', d.name], ['Bestand gesamt', d.gesamt], ['Mindestbestand', d.min]]
       .concat(d.unter ? [['Es fehlen', d.fehlt]] : [])
@@ -961,6 +962,8 @@
 
   // ---------- Suchbares Dropdown ----------
   /** Reihenfolge der Treffer, z. B. bei "3": zuerst Platz 3, dann 30 bis 39, dann 13, 23, B3, zuletzt Treffer nur in Beschreibung oder Ware. */
+  /** Zum Suchen: ohne Groß/Klein, Bindestriche und Leerzeichen. „unmb“, „UN MB“ und „un-mb“ finden dasselbe. */
+  function suchText(t) { return String(t).toLowerCase().replace(/[-\s]/g, ''); }
   function trefferRang(name, q) { var i = name.indexOf(q); return !q || name === q ? 0 : i === 0 ? 1 : i > 0 ? 2 : 3; }
 
   /** Handy/Tablet: Antippen öffnet nur die Liste, die Tastatur kommt erst im eigenen Suchfeld darunter. */
@@ -971,10 +974,10 @@
     var api = { wert: null, offen: false };
     var suche = TOUCH ? suchzeile() : inp;   // hier wird getippt
     /** Womit das Eingetippte verglichen wird: beim Platz nur die Nummer, ohne die Beschreibung. */
-    function kurz(it) { var a = anzeigen(it); return (a.kurz || a.titel).toLowerCase(); }
+    function kurz(it) { var a = anzeigen(it); return suchText(a.kurz || a.titel); }
     function render() {
-      var q = suche.value.trim().toLowerCase();
-      var items = quelle().filter(function (it) { return anzeigen(it).text.toLowerCase().indexOf(q) >= 0; });
+      var q = suchText(suche.value);
+      var items = quelle().filter(function (it) { return suchText(anzeigen(it).text).indexOf(q) >= 0; });
       liste.innerHTML = items.length ? '' : '<div class="klein">' + esc(api.leerText ? api.leerText(q) : 'Keine Treffer') + '</div>';
       function rang(it) { return trefferRang(kurz(it), q); }
       items = items.map(function (it, i) { return { it: it, r: rang(it), i: i }; })
@@ -992,7 +995,7 @@
     }
     function exakt() {
       // Genau eingetippter Name wird übernommen, wenn kein anderer Eintrag damit beginnt
-      var q = suche.value.trim().toLowerCase();
+      var q = suchText(suche.value);
       if (!q) return false;
       var alle = quelle(), gleich = null, andere = 0;
       alle.forEach(function (it) {
@@ -1171,10 +1174,10 @@
     };
     feldArtikel.leerText = function (q) {
       // Gesucht wird Material, dort stehen aber Kartonagen (oder umgekehrt)
-      var weg = q && S.platz ? S.stamm.artikel.filter(function (a) { return platzPasst(S.platz.lager, a.lager) && a.name.toLowerCase().indexOf(q) >= 0; })
+      var weg = q && S.platz ? S.stamm.artikel.filter(function (a) { return platzPasst(S.platz.lager, a.lager) && suchText(a.name).indexOf(q) >= 0; })
         .map(function (a) { return andereArt(S.bestand, S.platz.code, a.lager); })[0] : '';
       if (weg) return weg;
-      return q && S.stamm.artikel.some(function (a) { return !a.lager && a.name.toLowerCase().indexOf(q) >= 0; })
+      return q && S.stamm.artikel.some(function (a) { return !a.lager && suchText(a.name).indexOf(q) >= 0; })
         ? 'Bei diesem Artikel fehlt noch die Verpackung. Sie wird unter „Neuer Artikel“ eingetragen.' : 'Keine Treffer';
     };
   }
@@ -1589,7 +1592,7 @@
     var summe = {};
     S.bestand.forEach(function (b) {
       var a = artikelVon(b.nr);
-      if (b.einheit === 'Sack' || (art === 'Kartonagen') !== !!(a && a.verpackung === 'Kartonagen') || b.name.toLowerCase().indexOf(q) < 0) return;
+      if (b.einheit === 'Sack' || (art === 'Kartonagen') !== !!(a && a.verpackung === 'Kartonagen') || suchText(b.name).indexOf(q) < 0) return;
       var e = summe[b.nr] || (summe[b.nr] = { nr: b.nr, name: b.name, einheit: b.einheit, menge: 0, kg: 0, stueck: 0, ohne: 0, anbruchPal: [] });
       e.anbruchPal = e.anbruchPal.concat(b.anbruchPal);
       ['menge', 'kg', 'stueck', 'ohne'].forEach(function (f) { e[f] += b[f] || 0; });
@@ -1605,13 +1608,13 @@
 
   function zeigeBestand() {
     zeigeMindest();
-    var q = $('bestandSuche').value.trim().toLowerCase();
+    var q = suchText($('bestandSuche').value);
     $('bestandX').style.display = q ? 'block' : 'none';
     var plaetze = S.stamm.plaetze.slice().sort(function (a, b) { return a.code.localeCompare(b.code, 'de', { numeric: true }); });
     S.bestand.forEach(function (b) {
       if (!plaetze.some(function (p) { return p.code === b.platz; })) plaetze.push({ code: b.platz, name: '' });
     });
-    plaetze = plaetze.map(function (p) { return { p: p, r: trefferRang(p.code.toLowerCase(), q) }; })
+    plaetze = plaetze.map(function (p) { return { p: p, r: trefferRang(suchText(p.code), q) }; })
       .sort(function (a, b) { return a.r - b.r; }).map(function (x) { return x.p; });
     // Jeder Lagerplatz ein eigener Kasten mit Rahmen um alles, was dort liegt
     var html = '', treffer = 0;
@@ -1619,11 +1622,11 @@
       var alle = S.bestand.filter(function (b) { return b.platz === p.code; });
       if (S.bfilter === 'belegt' && !alle.length) return;
       if (S.bfilter === 'frei' && alle.length) return;
-      var kopf = (p.code + ' ' + p.name).toLowerCase().indexOf(q) >= 0;
-      var zeilen = alle.filter(function (b) { return kopf || (b.nr + ' ' + b.name).toLowerCase().indexOf(q) >= 0; });
+      var kopf = suchText(p.code + ' ' + p.name).indexOf(q) >= 0;
+      var zeilen = alle.filter(function (b) { return kopf || suchText(b.name).indexOf(q) >= 0; });
       if (!kopf && !zeilen.length) return;
       treffer++;
-      html += '<div class="platzKasten' + (q && p.code.toLowerCase() === q ? ' genau' : '') + '"><table><tr class="gruppe tippbar" data-platz="' + esc(p.code) + '"><td colspan="2">' + esc(mitName(p)) + '</td></tr>';
+      html += '<div class="platzKasten' + (q && suchText(p.code) === q ? ' genau' : '') + '"><table><tr class="gruppe tippbar" data-platz="' + esc(p.code) + '"><td colspan="2">' + esc(mitName(p)) + '</td></tr>';
       if (!zeilen.length) {
         html += '<tr class="tippbar" data-platz="' + esc(p.code) + '"><td class="klein" colspan="2">frei, nichts eingelagert</td></tr></table></div>';
         return;
@@ -1880,8 +1883,8 @@
     if (!offen) S.nurOffene = false;
     $('matNurOffene').textContent = S.nurOffene ? (S.matTyp === 'Kartonagen' ? 'Alle Kartonagen zeigen' : 'Alle Materialien zeigen') : 'Nur unvollständige oder falsche zeigen (' + offen + ')';
     zeigen($('matNurOffene'), offen > 0);
-    var q = $('matSuche').value.trim().toLowerCase();
-    var l = alle.filter(function (a) { return a.name.toLowerCase().indexOf(q) >= 0 && (!S.nurOffene || matOffen(a)); })
+    var q = suchText($('matSuche').value);
+    var l = alle.filter(function (a) { return suchText(a.name).indexOf(q) >= 0 && (!S.nurOffene || matOffen(a)); })
       .sort(function (a, b) { return a.name.localeCompare(b.name, 'de', { numeric: true }); });
     var gruppe = '';
     // Widersprüchliche Angaben ganz oben
@@ -1954,8 +1957,8 @@
   }
 
   function zeigeOrte() {
-    var q = $('ortSuche').value.trim().toLowerCase();
-    var l = S.stamm.plaetze.filter(function (p) { return mitName(p).toLowerCase().indexOf(q) >= 0; })
+    var q = suchText($('ortSuche').value);
+    var l = S.stamm.plaetze.filter(function (p) { return suchText(mitName(p)).indexOf(q) >= 0; })
       .sort(function (a, b) { return a.code.localeCompare(b.code, 'de', { numeric: true }); });
     var art = { Lager: 'Material oder Kartonagen', Farbenlager: 'Einzelsäcke (Farbe)' };
     $('ortListe').innerHTML = l.length ? '<table>' + l.map(function (p) {
