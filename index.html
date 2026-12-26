@@ -424,7 +424,7 @@
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenAuf: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.20';
+  var APP_VERSION = '2.21';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
@@ -1894,7 +1894,7 @@
       var falsch = matWiderspruch(a), g = ['Bitte prüfen', S.matTyp][rang(a)];
       var kopf = g === gruppe ? '' : '<tr class="gruppe"><td colspan="2">' + g + '</td></tr>';
       gruppe = g;
-      return kopf + '<tr class="tippbar" data-nr="' + esc(a.nr) + '"><td><b>' + esc(a.name) + '</b><br>' + (falsch ? '<span class="falsch">Passt nicht zusammen: ' + esc(falsch) + '</span>' : '<span class="klein">' + esc(matText(a)) + '</span>') + mindestZeile(a) + '</td><td class="zahl"><button type="button" class="stornoBtn" style="color:#f4f7f8;border-color:#555e63">Ändern</button></td></tr>';
+      return kopf + '<tr data-nr="' + esc(a.nr) + '"><td><b>' + esc(a.name) + '</b><br>' + (falsch ? '<span class="falsch">Passt nicht zusammen: ' + esc(falsch) + '</span>' : '<span class="klein">' + esc(matText(a)) + '</span>') + mindestZeile(a) + '</td><td class="zahl"><button type="button" class="stornoBtn" style="color:#f4f7f8;border-color:#555e63">Ändern</button></td></tr>';
     }).join('') + '</table>' : '<p class="klein">' + (q ? 'Keine Treffer' : S.matTyp === 'Kartonagen' ? 'Noch keine Kartonagen angelegt' : 'Noch kein Material angelegt') + '</p>';
   }
 
@@ -1962,7 +1962,7 @@
       .sort(function (a, b) { return a.code.localeCompare(b.code, 'de', { numeric: true }); });
     var art = { Lager: 'Material oder Kartonagen', Farbenlager: 'Einzelsäcke (Farbe)' };
     $('ortListe').innerHTML = l.length ? '<table>' + l.map(function (p) {
-      return '<tr class="tippbar" data-code="' + esc(p.code) + '"><td><b>' + esc(mitName(p)) + '</b><br><span class="klein">' + esc(art[p.lager] || p.lager) + '</span></td><td class="zahl"><button type="button" class="stornoBtn" style="color:#f4f7f8;border-color:#555e63">Ändern</button></td></tr>';
+      return '<tr data-code="' + esc(p.code) + '"><td><b>' + esc(mitName(p)) + '</b><br><span class="klein">' + esc(art[p.lager] || p.lager) + '</span></td><td class="zahl"><button type="button" class="stornoBtn" style="color:#f4f7f8;border-color:#555e63">Ändern</button></td></tr>';
     }).join('') + '</table>' : '<p class="klein">Keine Treffer</p>';
   }
 
@@ -2176,8 +2176,9 @@
     $('matAbbruch').addEventListener('click', function () { matLeeren(null, S.matTyp); });
     $('matSuche').addEventListener('input', zeigeMaterial);
     $('matNurOffene').addEventListener('click', function () { S.nurOffene = !S.nurOffene; zeigeMaterial(); });
+    // Nur der Knopf „Ändern“ öffnet das Ändern, die Zeile selbst nicht
     $('matListe').addEventListener('click', function (e) {
-      var tr = e.target.closest('tr.tippbar');
+      var knopf = e.target.closest('.stornoBtn'), tr = knopf && knopf.closest('tr');
       var a = tr && S.stamm.artikel.filter(function (x) { return x.nr === tr.dataset.nr; })[0];
       if (a && !S.busy) { matLeeren(a); window.scrollTo(0, 0); }
     });
@@ -2189,8 +2190,9 @@
     $('btnOrt').addEventListener('click', ortSpeichern);
     $('ortAbbruch').addEventListener('click', function () { ortLeeren(); });
     $('ortSuche').addEventListener('input', zeigeOrte);
+    // Nur der Knopf „Ändern“ öffnet das Ändern, die Zeile selbst nicht
     $('ortListe').addEventListener('click', function (e) {
-      var tr = e.target.closest('tr.tippbar');
+      var knopf = e.target.closest('.stornoBtn'), tr = knopf && knopf.closest('tr');
       var p = tr && S.stamm.plaetze.filter(function (x) { return x.code === tr.dataset.code; })[0];
       if (p && !S.busy) { ortLeeren(p); window.scrollTo(0, 0); }
     });
