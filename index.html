@@ -962,7 +962,7 @@
 
   // ---------- Suchbares Dropdown ----------
   /** Reihenfolge der Treffer, z. B. bei "3": zuerst Platz 3, dann 30 bis 39, dann 13, 23, B3, zuletzt Treffer nur in Beschreibung oder Ware. */
-  /** Zum Suchen: ohne Groß/Klein, Bindestriche und Leerzeichen. „unmb“, „UN MB“ und „un-mb“ finden dasselbe. */
+  /** Zum Suchen: ohne Groß/Klein, Bindestriche und Leerzeichen. „ab12“, „AB 12“ und „ab-12“ finden dasselbe. */
   function suchText(t) { return String(t).toLowerCase().replace(/[-\s]/g, ''); }
   function trefferRang(name, q) { var i = name.indexOf(q); return !q || name === q ? 0 : i === 0 ? 1 : i > 0 ? 2 : 3; }
 
