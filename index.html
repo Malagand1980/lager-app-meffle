@@ -424,7 +424,7 @@
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenAuf: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.21';
+  var APP_VERSION = '2.22';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
@@ -1794,7 +1794,7 @@
 
     var gleich = S.matAlt || !name ? null : S.stamm.artikel.filter(function (a) { return a.name.toLowerCase() === name.toLowerCase(); })[0];
     var doppelt = !!gleich;
-    $('matNameHinweis').textContent = doppelt ? name + ' gibt es schon' + (matTypVon(gleich) === S.matTyp ? '' : ' unter „' + matTypVon(gleich) + '“') + '. Zum Ändern ' + (matTypVon(gleich) === S.matTyp ? '' : 'oben „' + matTypVon(gleich) + '“ wählen und ') + 'unten in der Liste antippen.' : '';
+    $('matNameHinweis').textContent = doppelt ? name + ' gibt es schon' + (matTypVon(gleich) === S.matTyp ? '' : ' unter „' + matTypVon(gleich) + '“') + '. Zum Ändern ' + (matTypVon(gleich) === S.matTyp ? '' : 'oben „' + matTypVon(gleich) + '“ wählen und ') + 'unten in der Liste auf den Knopf „Ändern“ tippen.' : '';
     zeigen($('matNameHinweis'), doppelt);
 
     var sack = zahl($('matSack').value), anz = zahl($('matAnzahl').value), kg = zahl($('matGewicht').value);
@@ -1942,7 +1942,7 @@
     var code = $('ortCode').value.trim(), bez = $('ortBez').value.trim();
     var alt = S.ortAlt;
     var doppelt = !!code && S.stamm.plaetze.some(function (p) { return p !== alt && p.code.toLowerCase() === code.toLowerCase(); });
-    $('ortHinweis').textContent = doppelt ? code + ' gibt es schon. ' + (alt ? 'Bitte einen anderen Namen nehmen.' : 'Zum Ändern unten in der Liste antippen.') : '';
+    $('ortHinweis').textContent = doppelt ? code + ' gibt es schon. ' + (alt ? 'Bitte einen anderen Namen nehmen.' : 'Zum Ändern unten in der Liste auf den Knopf „Ändern“ tippen.') : '';
     zeigen($('ortHinweis'), doppelt);
     $('ortVorschau').textContent = code && bez ? 'So steht es in der App: ' + mitName({ code: code, name: bez }) : 'Steht später in Klammern hinter dem Platz.';
     $('ortCode').classList.toggle('fehlt', doppelt || (!code && rotAb('ortCode', S.ortVersuch)));
