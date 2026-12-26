@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PIN-Karten Lager-App Meffle</title>
+<style>
+  @page { size: A4 landscape; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #111; background: #eee; }
+  .eingabe { max-width: 720px; margin: 20px auto; background: #fff; padding: 18px; border-radius: 10px; }
+  .eingabe h1 { font-size: 20px; margin: 0 0 8px; }
+  .eingabe p { margin: 6px 0; font-size: 14px; line-height: 1.4; }
+  textarea { width: 100%; height: 180px; font: 16px monospace; padding: 8px; margin: 8px 0; }
+  button { font-size: 16px; padding: 10px 16px; margin: 0 8px 8px 0; border-radius: 8px; border: 1px solid #888; background: #f6f6f6; cursor: pointer; }
+  button.haupt { background: #1f6f43; color: #fff; border-color: #1f6f43; }
+  .felder { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 12px 0; }
+  .felder label { font-size: 14px; flex: 1 1 200px; }
+  .felder label.kurz { flex: 0 1 130px; }
+  .felder button { margin-bottom: 0; }
+  .felder input { display: block; width: 100%; font-size: 18px; padding: 9px; margin-top: 4px; border: 1px solid #888; border-radius: 8px; }
+  #fehler { color: #b00020; font-size: 14px; }
+  .seite { width: 297mm; height: 210mm; background: #fff; margin: 0 auto 10mm; display: grid;
+           grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; page-break-after: always; break-after: page; }
+  .seite:last-child { page-break-after: auto; break-after: auto; }
+  .karte { padding: 12mm 12mm 8mm; border: 1px dashed #bbb; display: flex; flex-direction: column; }
+  .kopf { display: flex; align-items: center; gap: 3mm; font-weight: bold; font-size: 12pt; margin-bottom: 5mm; }
+  .kopf img { width: 9mm; height: 9mm; border-radius: 2mm; }
+  .mitte { display: flex; justify-content: space-between; }
+  .klein { font-size: 7.5pt; color: #444; }
+  .name { font-size: 20pt; font-weight: bold; margin-bottom: 3mm; }
+  .pin { font-size: 22pt; font-weight: bold; letter-spacing: 3mm; }
+  .qr { width: 30mm; height: 30mm; }
+  .qr svg { width: 100%; height: 100%; }
+  ol { font-size: 8pt; margin: 4mm 0 0; padding-left: 5mm; line-height: 1.45; }
+  .hinweis { font-size: 7pt; margin-top: auto; }
+  @media print {
+    body { background: #fff; }
+    .eingabe { display: none; }
+    .seite { margin: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="eingabe">
+  <h1>PIN-Karten für die Lager-App</h1>
+  <p>Name und PIN eintippen und „Karte hinzufügen“ drücken. Für weitere Mitarbeiter einfach wiederholen, dann drucken.</p>
+  <form class="felder" id="einzeln" autocomplete="off">
+    <label>Name<input id="name" autocomplete="off" spellcheck="false"></label>
+    <label class="kurz">PIN<input id="pin" inputmode="numeric" autocomplete="off"></label>
+    <button class="haupt" type="submit">Karte hinzufügen</button>
+  </form>
+  <p>Mehrere auf einmal: In der Tabelle im Blatt „Mitarbeiter“ die Spalten Name und PIN kopieren und hier einfügen. Die Überschrift wird übersprungen. Pro Zeile eine Person, zum Beispiel <b>Cindy; 1234</b>.</p>
+  <p>Die Angaben bleiben nur in diesem Fenster. Sie werden nirgends gespeichert oder verschickt und sind beim Schließen weg.</p>
+  <textarea id="liste" autocomplete="off" spellcheck="false" placeholder="Name; PIN"></textarea>
+  <div id="fehler"></div>
+  <button id="erstellen">Karten erstellen</button>
+  <button class="haupt" id="drucken">Drucken / als PDF speichern</button>
+  <p class="klein">Beim Drucken „Querformat“ und Ränder „Keine“ wählen. Vier Karten pro A4-Seite, an den gestrichelten Linien ausschneiden.</p>
+</div>
+<div id="seiten"></div>
+<template id="qrVorlage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 33 33" shape-rendering="crispEdges"><path fill="#ffffff" d="M0 0h33v33H0z"/><path stroke="#000000" d="M0 0.5h7m2 0h2m2 0h1m2 0h6m1 0h1m2 0h7M0 1.5h1m5 0h1m2 0h1m1 0h7m4 0h1m3 0h1m5 0h1M0 2.5h1m1 0h3m1 0h1m1 0h1m1 0h4m1 0h1m1 0h5m1 0h1m2 0h1m1 0h3m1 0h1M0 3.5h1m1 0h3m1 0h1m1 0h4m2 0h1m1 0h1m2 0h2m1 0h1m1 0h1m1 0h1m1 0h3m1 0h1M0 4.5h1m1 0h3m1 0h1m1 0h1m3 0h2m1 0h1m2 0h1m2 0h1m1 0h1m2 0h1m1 0h3m1 0h1M0 5.5h1m5 0h1m1 0h1m4 0h5m2 0h2m2 0h1m1 0h1m5 0h1M0 6.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M8 7.5h4m2 0h2m5 0h3M0 8.5h1m1 0h5m2 0h3m1 0h1m1 0h1m1 0h1m4 0h1m1 0h1m1 0h5M0 9.5h1m2 0h1m3 0h1m4 0h1m3 0h1m1 0h2m3 0h1m2 0h2m1 0h2m1 0h1M1 10.5h4m1 0h4m5 0h1m2 0h1m2 0h2m5 0h1m1 0h2M0 11.5h1m1 0h1m5 0h1m1 0h2m2 0h1m1 0h1m4 0h1m2 0h1m3 0h4M1 12.5h2m2 0h3m1 0h1m8 0h1m3 0h1m1 0h2m2 0h2M0 13.5h1m2 0h1m4 0h1m3 0h1m1 0h4m2 0h1m2 0h1m1 0h2m2 0h4M3 14.5h6m4 0h2m3 0h2m2 0h1m2 0h2m2 0h1m1 0h1M1 15.5h5m1 0h1m5 0h1m2 0h1m2 0h3m3 0h3m1 0h2M2 16.5h7m2 0h3m3 0h1m1 0h2m1 0h1m1 0h2m1 0h2m3 0h1M3 17.5h1m1 0h1m1 0h1m1 0h2m1 0h1m1 0h1m2 0h1m1 0h1m1 0h1m1 0h1m2 0h2m1 0h2m1 0h1M0 18.5h4m1 0h3m2 0h1m3 0h2m1 0h1m3 0h2m1 0h1m2 0h2m1 0h2M1 19.5h1m1 0h1m4 0h2m3 0h1m3 0h2m2 0h2m4 0h4M0 20.5h9m1 0h1m2 0h1m1 0h2m2 0h2m2 0h2m2 0h3m1 0h2M0 21.5h1m1 0h4m5 0h1m3 0h1m2 0h1m2 0h1m1 0h1m2 0h1m2 0h2m1 0h1M0 22.5h1m1 0h6m2 0h1m1 0h5m3 0h3m2 0h2m2 0h3M0 23.5h1m1 0h1m1 0h1m2 0h6m2 0h1m2 0h1m2 0h1m3 0h1m2 0h3M0 24.5h1m4 0h2m1 0h4m2 0h2m1 0h1m2 0h1m2 0h7M8 25.5h2m1 0h4m1 0h1m1 0h2m2 0h1m1 0h1m3 0h1m1 0h1m1 0h1M0 26.5h7m2 0h1m1 0h2m2 0h2m1 0h1m1 0h1m1 0h3m1 0h1m1 0h1m1 0h2M0 27.5h1m5 0h1m1 0h1m1 0h3m1 0h3m4 0h4m3 0h5M0 28.5h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h1m2 0h1m2 0h2m1 0h1m2 0h6m1 0h2M0 29.5h1m1 0h3m1 0h1m1 0h3m1 0h1m1 0h4m2 0h2m1 0h3m2 0h1m1 0h3M0 30.5h1m1 0h3m1 0h1m1 0h2m1 0h3m4 0h2m1 0h1m2 0h1m1 0h2M0 31.5h1m5 0h1m2 0h2m2 0h2m1 0h1m1 0h5m2 0h2m1 0h1m1 0h1M0 32.5h7m1 0h2m2 0h3m1 0h2m1 0h2m2 0h3m1 0h1m3 0h1"/></svg></template>
+<script>
+(function () {
+  var ADRESSE = 'malagand1980.github.io/lager-app-meffle';
+  var qr = document.getElementById('qrVorlage').innerHTML;
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function karte(p) {
+    return '<div class="karte"><div class="kopf"><img src="../icon-192.png" alt="">Lager-App Meffle</div>' +
+      '<div class="mitte"><div><div class="klein">Name</div><div class="name">' + esc(p.name) + '</div>' +
+      '<div class="klein">PIN</div><div class="pin">' + esc(p.pin) + '</div></div><div class="qr">' + qr + '</div></div>' +
+      '<ol><li>QR-Code mit der Handykamera scannen oder Adresse öffnen:<br><b>' + ADRESSE + '</b></li>' +
+      '<li>Namen auswählen, PIN eintippen, „Anmelden“ drücken.</li>' +
+      '<li>App aufs Handy legen:<br><b>Android</b> (Chrome): Menü ⋮, „Zum Startbildschirm“<br><b>iPhone</b> (Safari): Teilen, „Zum Home-Bildschirm“</li></ol>' +
+      '<div class="hinweis">Bitte die PIN nicht weitergeben. Gebucht wird unter deinem Namen.</div></div>';
+  }
+  function erstellen() {
+    var fehler = [], leute = [];
+    document.getElementById('liste').value.split(/\r?\n/).forEach(function (z, i) {
+      if (!z.trim()) return;
+      var t = z.split(/[;\t]/).map(function (s) { return s.trim(); }).filter(Boolean);
+      if (/^name$/i.test(t[0]) && /^pin$/i.test(t[1] || '')) return;   // mitkopierte Überschrift
+      if (t.length < 2) fehler.push('Zeile ' + (i + 1) + ': Name und PIN fehlen.');
+      else leute.push({ name: t[0], pin: t[1] });
+    });
+    document.getElementById('fehler').textContent = fehler.join(' ');
+    var html = '';
+    for (var i = 0; i < leute.length; i += 4) {
+      html += '<div class="seite">' + leute.slice(i, i + 4).map(karte).join('') + '</div>';
+    }
+    document.getElementById('seiten').innerHTML = html;
+    return leute.length;
+  }
+  document.getElementById('einzeln').onsubmit = function (e) {
+    e.preventDefault();
+    var name = document.getElementById('name'), pin = document.getElementById('pin'), liste = document.getElementById('liste');
+    var n = name.value.replace(/[;\t]/g, ' ').trim(), p = pin.value.replace(/[;\t]/g, ' ').trim();
+    if (!n || !p) {
+      document.getElementById('fehler').textContent = 'Bitte Name und PIN eintragen.';
+      (n ? pin : name).focus();
+      return;
+    }
+    liste.value = (liste.value.trim() ? liste.value.replace(/\s+$/, '') + '\n' : '') + n + '; ' + p;
+    name.value = pin.value = '';
+    erstellen();
+    name.focus();
+  };
+  document.getElementById('erstellen').onclick = erstellen;
+  document.getElementById('drucken').onclick = function () { if (erstellen()) window.print(); };
+})();
+</script>
+</body>
+</html>
