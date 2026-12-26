@@ -157,6 +157,11 @@
   #dialog { position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; }
   .mengeWert { margin-top: 8px; font-size: 17px; font-weight: 700; }
   .knapp { display: inline-block; margin-top: 4px; padding: 4px 8px; border: 2px solid #d9a514; border-radius: 8px; color: #ffd76a; font-size: 14px; }
+  .knapp.unter { border-color: #e0533f; color: #ff8a7a; }
+  /* Mindestbestand wie in der Kleinteilelager-App: genau erreicht orange, darunter rot */
+  .amMin, .klein.amMin { color: #ffb04a; font-weight: 700; }
+  .unterMin, .klein.unterMin { color: #ff8a7a; font-weight: 700; }
+  .minBox { margin-top: 10px; padding: 10px 12px; border: 1px solid #ff8a7a; border-radius: 10px; background: rgba(255,138,122,.12); font-size: 15px; line-height: 1.5; }
   .falsch { display: inline-block; margin-top: 4px; padding: 4px 8px; border: 2px solid #e0533f; border-radius: 8px; color: #ffb4a8; font-size: 14px; }
   .mengeWert.fehlt { font-size: 14px; font-weight: 400; opacity: .75; }
   .platzKasten { border: 2px solid #dfe5e8; border-radius: 10px; overflow: hidden; margin-bottom: 14px; }
@@ -262,6 +267,7 @@
       <div class="karte">
         <div class="such"><input id="bestandSuche" placeholder="Suchen: Lagerplatz, Artikel, Nummer" autocomplete="off"><button class="x" type="button" id="bestandX">×</button></div>
         <div class="wahl" id="bestandFilter"><button type="button" data-f="alle" class="aktiv">Alle</button><button type="button" data-f="belegt">Nur belegt</button><button type="button" data-f="frei">Nur frei</button></div>
+        <div id="mindestBox"></div>
         <div id="bestandListe" style="margin-top:10px"><p class="klein">Lade …</p></div>
       </div>
     </div>
@@ -408,7 +414,7 @@
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenAuf: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.16';
+  var APP_VERSION = '2.17';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
@@ -559,8 +565,28 @@
     if (!a.mindest) return '';
     var da = imLager(a), text = 'Mindestbestand ' + mindestText(a.verpackung, a.mindest);
     if (da.ohne) return '<br><span class="klein">' + esc(text + ', Vergleich nicht möglich (Ware ohne Gewicht im Lager)') + '</span>';
-    if (da.n > a.mindest) return '<br><span class="klein">' + esc(text) + '</span>';
-    return '<br><span class="knapp">' + esc(text + ' erreicht, im Lager: ' + (da.n ? mindestText(a.verpackung, da.n) : 'nichts')) + '</span>';
+    var kl = mindestKl(a);
+    if (!kl) return '<br><span class="klein">' + esc(text) + '</span>';
+    return '<br><span class="knapp' + (kl === 'unterMin' ? ' unter' : '') + '">' + esc(text + (kl === 'unterMin' ? ' unterschritten' : ' erreicht') + ', im Lager: ' + (da.n ? mindestText(a.verpackung, da.n) : 'nichts')) + '</span>';
+  }
+  /** Farbe nach dem Bestand aller Plätze zusammen: 'amMin' genau erreicht (orange), 'unterMin' darunter (rot), sonst leer. */
+  function mindestKl(a) {
+    if (!a || !a.mindest) return '';
+    var da = imLager(a);
+    return da.ohne || da.n > a.mindest ? '' : da.n < a.mindest ? 'unterMin' : 'amMin';
+  }
+  function mindestWort(kl) { return kl === 'unterMin' ? 'Unter Mindestbestand' : 'Mindestbestand erreicht'; }
+  /** Zeile unter dem Artikelnamen im Bestand, leer solange genug da ist. */
+  function mindestHinweis(kl, a) { return kl ? '<br><span class="klein ' + kl + '">' + mindestWort(kl) + (a ? ' (' + esc(mindestText(a.verpackung, a.mindest)) + ')' : '') + '</span>' : ''; }
+  function gefaerbt(kl, html) { return kl ? '<span class="' + kl + '">' + html + '</span>' : html; }
+  /** Oben im Bestand: alles, was knapp ist, auch wenn gar nichts mehr davon da ist. */
+  function zeigeMindest() {
+    var l = S.stamm.artikel.map(function (a) { return { a: a, kl: mindestKl(a) }; }).filter(function (x) { return x.kl; })
+      .sort(function (x, y) { return (x.kl === 'amMin') - (y.kl === 'amMin') || x.a.name.localeCompare(y.a.name, 'de', { numeric: true }); });
+    $('mindestBox').innerHTML = l.length ? '<div class="minBox"><b>Mindestbestand</b><br>' + l.map(function (x) {
+      var n = imLager(x.a).n;
+      return '<span class="' + x.kl + '">' + esc(x.a.name + ': ' + (n ? 'noch ' + mindestText(x.a.verpackung, n) : 'nichts mehr da') + ', Mindestbestand ' + mindestText(x.a.verpackung, x.a.mindest)) + '</span>';
+    }).join('<br>') + '</div>' : '';
   }
   function artikelVon(nr) { return S.stamm.artikel.filter(function (x) { return x.nr === nr; })[0]; }
   /** Kilo bzw. Stück, die beim Auslagern von m Paletten abgehen (Anteil an dem, was dort liegt). */
@@ -1256,6 +1282,8 @@
       var e = eintragVon(S.platz.code, S.artikel.nr);
       info.textContent = 'Aktuell auf ' + mitName(S.platz) + ': ' + bestandText(e, S.artikel.einheit) + ' ' + S.artikel.name
         + (gesamtWert(e) ? ' = ' + wertText(S.artikel, gesamtWert(e)) : '') + (ohneText(S.artikel, e) ? ', ' + ohneText(S.artikel, e) : '');
+      var mKl = mindestKl(S.artikel);
+      if (mKl) info.insertAdjacentHTML('beforeend', '<br><span class="' + mKl + '">' + mindestWort(mKl) + ' (' + esc(mindestText(S.artikel.verpackung, S.artikel.mindest)) + '), alle Plätze zusammen: ' + esc(mindestText(S.artikel.verpackung, imLager(S.artikel).n)) + '</span>');
       zeigen(info, true);
       if (pal && e.anbruchPal.length) {
         var tippPal = document.createElement('div');
@@ -1487,11 +1515,13 @@
       .sort(function (a, b) { return a.name.localeCompare(b.name, 'de', { numeric: true }); });
     if (!liste.length) return '';
     return '<details class="summen" data-art="' + art + '"' + (S.summenAuf[art] ? ' open' : '') + '><summary>' + art + ' gesamt</summary><table>' + liste.map(function (e) {
-      return '<tr><td>' + esc(e.name) + '</td><td class="zahl">' + summenZelle(e) + '</td></tr>';
+      var a = artikelVon(e.nr), kl = mindestKl(a);
+      return '<tr><td>' + esc(e.name) + mindestHinweis(kl, a) + '</td><td class="zahl">' + gefaerbt(kl, summenZelle(e)) + '</td></tr>';
     }).join('') + '</table></details>';
   }
 
   function zeigeBestand() {
+    zeigeMindest();
     var q = $('bestandSuche').value.trim().toLowerCase();
     $('bestandX').style.display = q ? 'block' : 'none';
     var plaetze = S.stamm.plaetze.slice().sort(function (a, b) { return a.code.localeCompare(b.code, 'de', { numeric: true }); });
@@ -1516,12 +1546,13 @@
         return;
       }
       zeilen.forEach(function (b) {
-        if (b.menge > 0 || b.anbruch.length) html += '<tr class="tippbar" data-platz="' + esc(p.code) + '" data-nr="' + esc(b.nr) + '"><td>' + esc(b.name) + '</td><td class="zahl">' + (b.einheit === 'Sack' ? (b.menge > 0 ? esc(b.menge + ' ' + b.einheit) : '') : wertZelle(b)) +
+        var kl = mindestKl(artikelVon(b.nr));   // zählt alle Plätze zusammen, nicht nur diesen
+        if (b.menge > 0 || b.anbruch.length) html += '<tr class="tippbar" data-platz="' + esc(p.code) + '" data-nr="' + esc(b.nr) + '"><td>' + esc(b.name) + mindestHinweis(kl) + '</td><td class="zahl">' + gefaerbt(kl, (b.einheit === 'Sack' ? (b.menge > 0 ? esc(b.menge + ' ' + b.einheit) : '') : wertZelle(b)) +
           (b.anbruch.length ? (b.menge > 0 ? '<br>' : '') + esc(b.anbruch.length + ' ' + einh(b.anbruch.length, 'Anbruchsack')) +
-            '<br><span class="klein">' + esc(b.anbruch.map(kgText).join(', ')) + '</span>' : '') + '</td></tr>';
+            '<br><span class="klein">' + esc(b.anbruch.map(kgText).join(', ')) + '</span>' : '')) + '</td></tr>';
         // Jede Anbruchpalette als eigene Zeile; Antippen wählt beim Buchen genau diese
         b.anbruchPal.forEach(function (p) {
-          html += '<tr class="tippbar" data-platz="' + esc(b.platz) + '" data-nr="' + esc(b.nr) + '" data-saecke="' + p.saecke + '"><td>' + esc(b.name) + '<br><span class="klein">Anbruchpalette, ' + esc(saeckeText(p.saecke)) + '</span></td><td class="zahl"><b>' + esc(kgSchoen(p.kg)) + '</b></td></tr>';
+          html += '<tr class="tippbar" data-platz="' + esc(b.platz) + '" data-nr="' + esc(b.nr) + '" data-saecke="' + p.saecke + '"><td>' + esc(b.name) + '<br><span class="klein">Anbruchpalette, ' + esc(saeckeText(p.saecke)) + '</span>' + mindestHinweis(kl) + '</td><td class="zahl">' + gefaerbt(kl, '<b>' + esc(kgSchoen(p.kg)) + '</b>') + '</td></tr>';
         });
       });
       html += '</table></div>';
