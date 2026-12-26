@@ -92,6 +92,26 @@ function artikelBlatt_(verpackung) {
   return gibtEs_(BLATT.ARTIKEL) ? BLATT.ARTIKEL : BLATT.ARTIKEL_ALT;
 }
 
+/** Nummer der Spalte „Mindestbestand“ in einem Artikel-Blatt (nach der Überschrift), 0 wenn es sie nicht gibt. */
+function mindestSpalte_(blattName) {
+  var sh = blatt_(blattName);
+  return sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0]
+    .map(function (k) { return String(k).trim().toLowerCase(); }).indexOf('mindestbestand') + 1;
+}
+
+/** Worin der Mindestbestand gezählt wird: Kartonagen in Paletten, Farbe in Säcken, alles andere in Kilo. */
+function mindestEinheit_(verpackung) { return verpackung === 'Kartonagen' ? 'Paletten' : verpackung === 'Einzelsäcke' ? 'Säcke' : 'kg'; }
+
+/** Prüft den Mindestbestand aus der App: Zahl oder '' (keiner). undefined = eine ältere App kennt das Feld noch nicht. */
+function mindestWert_(daten) {
+  if (daten.mindest === undefined) return undefined;
+  var roh = String(daten.mindest == null ? '' : daten.mindest).trim(), n = zahl_(roh);
+  if (!roh || /^0+$/.test(roh)) return '';
+  if (!(n > 0 && n <= 1000000)) throw new Error('Der Mindestbestand muss eine Zahl über 0 sein, höchstens 1.000.000.');
+  if (mindestEinheit_(daten.verpackung) !== 'kg' && Math.floor(n) !== n) throw new Error('Der Mindestbestand muss eine ganze Zahl sein.');
+  return rund_(n);
+}
+
 /** Erste freie Zeile nach dem letzten Eintrag in Spalte A. */
 function freieZeile_(sh) {
   var last = sh.getLastRow();
@@ -381,13 +401,15 @@ function getStammdaten() {
   // Blatt Artikel (Material): A Artikel (Bezeichnung / Materialnummer), B Lager, C Einheit (Formel), D Aktiv, E Sackgewicht (kg),
   // F Verpackung, G Säcke pro Palette (Formel H / E), H Gewicht pro Palette/Octabin (kg), I Interne Materialnummer
   // Blatt Artikel (Kartonagen): A Artikel, B Stück pro Palette, C Aktiv, D Interne Materialnummer
-  var kartons = !gibtEs_(BLATT.KARTONAGEN) ? [] : zeilen_(BLATT.KARTONAGEN, 3)
+  // In beiden Blättern dazu die Spalte „Mindestbestand“ (nach Überschrift): Kilo, bei Einzelsäcken Säcke, bei Kartonagen Paletten
+  var mk = gibtEs_(BLATT.KARTONAGEN) ? mindestSpalte_(BLATT.KARTONAGEN) : 0, mm = mindestSpalte_(artikelBlatt_(''));
+  var kartons = !gibtEs_(BLATT.KARTONAGEN) ? [] : zeilen_(BLATT.KARTONAGEN, Math.max(3, mk))
     .filter(function (r) { return istJa_(r[2]); })
     .map(function (r) {
       var text = r[0].trim();
-      return { nr: text, name: text, lager: 'Verpackung', einheit: 'Palette', verpackung: 'Kartonagen', sackKg: 0, saecke: zahl_(r[1]), gewicht: 0 };
+      return { nr: text, name: text, lager: 'Verpackung', einheit: 'Palette', verpackung: 'Kartonagen', sackKg: 0, saecke: zahl_(r[1]), gewicht: 0, mindest: mk ? zahl_(r[mk - 1]) : 0 };
     });
-  var artikel = zeilen_(artikelBlatt_(''), 8)
+  var artikel = zeilen_(artikelBlatt_(''), Math.max(8, mm))
     .filter(function (r) { return istJa_(r[3]); })
     .map(function (r) {
       var lager = platzArt_(r[1]);
@@ -403,7 +425,7 @@ function getStammdaten() {
       }
       return {
         nr: text, name: text, lager: lager, einheit: einheit, verpackung: verp,
-        sackKg: sackKg, saecke: saecke, gewicht: gewicht
+        sackKg: sackKg, saecke: saecke, gewicht: gewicht, mindest: mm ? zahl_(r[mm - 1]) : 0
       };
     })
     // Steht ein Name in beiden Blättern, gilt das Blatt Kartonagen
@@ -906,7 +928,7 @@ function gewichte_(daten) {
 
 /**
  * Legt Material an oder ändert es (nur mit "Darf Artikel" = ja).
- * daten: { name, pin, alt, material, verpackung, sackKg, saecke, gewicht }
+ * daten: { name, pin, alt, material, verpackung, sackKg, saecke, gewicht, mindest }
  * alt = Name des vorhandenen Materials beim Ändern, sonst leer. Der Name selbst bleibt beim
  * Ändern gleich, weil die Buchungen darüber zugeordnet sind.
  */
@@ -920,7 +942,7 @@ function materialSpeichern(daten) {
   if (!alt && material.indexOf('|') >= 0) throw new Error('Das Zeichen | ist im Namen nicht erlaubt.');
   if (!Object.prototype.hasOwnProperty.call(VERPACKUNG, daten.verpackung)) throw new Error('Bitte eine Verpackung wählen.');
   var art = VERPACKUNG[daten.verpackung];
-  var g = gewichte_(daten);
+  var g = gewichte_(daten), mindest = mindestWert_(daten);
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -930,6 +952,8 @@ function materialSpeichern(daten) {
     var row = zeileVon_(blattAlt, material);
     if (!row) { blattAlt = artikelBlatt_(''); row = zeileVon_(blattAlt, material); }
     var sh = blatt_(ziel), hinweis = '', nummer = '', altZeile = 0;
+    var mSpalte = mindestSpalte_(ziel);
+    if (mindest && !mSpalte) throw new Error('Im Blatt ' + ziel + ' fehlt die Spalte „Mindestbestand“.');
     if (!alt && row) throw new Error('Artikel ' + material + ' gibt es schon.');
     if (alt) {
       if (!row) throw new Error('Artikel ' + material + ' nicht gefunden.');
@@ -951,6 +975,8 @@ function materialSpeichern(daten) {
       if (proAlt && proNeu !== proAlt && Object.keys(stand).some(function (k) { return stand[k] > 0 && k.split('|')[1] === material; })) {
         hinweis = '. Was schon im Lager liegt, behält die alte Angabe';
       }
+      // Andere Einheit und kein neuer Wert von der App: der alte Mindestbestand würde nicht mehr stimmen
+      if (mindest === undefined && mindestEinheit_(vorher.verpackung) !== mindestEinheit_(daten.verpackung)) mindest = '';
       if (blattAlt !== ziel) {
         // Wechsel zwischen Material und Kartonagen: ins andere Blatt umziehen, interne Materialnummer mitnehmen
         nummer = blatt_(blattAlt).getRange(row, blattAlt === BLATT.KARTONAGEN ? 4 : 9, 1, 1).getDisplayValues()[0][0];
@@ -977,6 +1003,7 @@ function materialSpeichern(daten) {
       if (!sh.getRange(1, 7).getFormula()) sh.getRange(row, 7).setValue(g.saecke);
       sh.getRange(row, 8).setValue(g.gewicht);
     }
+    if (mSpalte && mindest !== undefined) sh.getRange(row, mSpalte).setValue(mindest);
     if (altZeile) blatt_(blattAlt).deleteRow(altZeile);
     SpreadsheetApp.flush();
   } finally {

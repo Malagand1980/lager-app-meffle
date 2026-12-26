@@ -156,6 +156,7 @@
   .stornoBtn:disabled { opacity: .4; }
   #dialog { position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px; }
   .mengeWert { margin-top: 8px; font-size: 17px; font-weight: 700; }
+  .knapp { display: inline-block; margin-top: 4px; padding: 4px 8px; border: 2px solid #d9a514; border-radius: 8px; color: #ffd76a; font-size: 14px; }
   .falsch { display: inline-block; margin-top: 4px; padding: 4px 8px; border: 2px solid #e0533f; border-radius: 8px; color: #ffb4a8; font-size: 14px; }
   .mengeWert.fehlt { font-size: 14px; font-weight: 400; opacity: .75; }
   .platzKasten { border: 2px solid #dfe5e8; border-radius: 10px; overflow: hidden; margin-bottom: 14px; }
@@ -301,6 +302,11 @@
           <input id="matGewicht" inputmode="decimal" autocomplete="off" placeholder="z. B. 1350">
         </div>
         <div class="rechnung versteckt" id="matRechnung"></div>
+        <div id="matMindestBox">
+          <label for="matMindest">Mindestbestand in <span id="matMindestEinheit">kg</span> <span class="klein">(freiwillig)</span></label>
+          <input id="matMindest" inputmode="decimal" autocomplete="off">
+          <div class="hinweis" id="matMindestHinweis"></div>
+        </div>
         <div class="hinweis warn versteckt" id="matHinweis"></div>
         <button class="gross primär" id="btnMat" disabled>Anlegen</button>
         <button class="zweit versteckt" id="matAbbruch" type="button">Abbrechen, doch nicht ändern</button>
@@ -402,7 +408,7 @@
   var S = { stamm: null, user: null, platz: null, artikel: null, bestand: [], demo: false, busy: false, bfilter: 'alle', versuch: '', matVersuch: false, matTyp: 'Material', matAlt: null, matRechnet: '', ortVersuch: false, ortAlt: null, artikelZuerst: false, summenAuf: {} };
   var SPEICHER = 'lagerMeffle.v1';
   // Steht oben in der App. Bei jeder Freischaltung hochzählen, zusammen mit CACHE in sw.js (gleiche Zahl).
-  var APP_VERSION = '2.15';
+  var APP_VERSION = '2.16';
 
   function einh(n, e) {
     if (Math.abs(Number(n)) === 1) return e;
@@ -533,6 +539,29 @@
     if (!b.ohne || (a && a.verpackung === 'Kartonagen')) return '';
     return b.ohne < b.menge ? 'davon ' + b.ohne + ' ohne Gewicht' : 'ohne Gewicht';
   }
+  // ---------- Mindestbestand ----------
+  /** Worin der Mindestbestand gezählt wird: Kartonagen in Paletten, Farbe in Säcken, alles andere in Kilo. */
+  function mindestEinheit(verp) { return verp === 'Kartonagen' ? 'Paletten' : verp === 'Einzelsäcke' ? 'Säcken' : 'kg'; }
+  function mindestText(verp, n) {
+    return verp === 'Kartonagen' ? n.toLocaleString('de-DE') + ' ' + einh(n, 'Palette') : verp === 'Einzelsäcke' ? saeckeText(n) : kgSchoen(n);
+  }
+  /** Was von einem Artikel auf allen Plätzen zusammen liegt, in derselben Einheit. Angebrochene Farbsäcke zählen nicht. ohne = ein Teil hat kein Gewicht. */
+  function imLager(a) {
+    var n = 0, ohne = false;
+    S.bestand.forEach(function (b) {
+      if (b.nr !== a.nr) return;
+      if (mindestEinheit(a.verpackung) === 'kg') { n += gesamtWert(b); if (b.ohne) ohne = true; } else n += b.menge;
+    });
+    return { n: rund(n), ohne: ohne };
+  }
+  /** Zeile für die Artikelliste, leer ohne Mindestbestand. */
+  function mindestZeile(a) {
+    if (!a.mindest) return '';
+    var da = imLager(a), text = 'Mindestbestand ' + mindestText(a.verpackung, a.mindest);
+    if (da.ohne) return '<br><span class="klein">' + esc(text + ', Vergleich nicht möglich (Ware ohne Gewicht im Lager)') + '</span>';
+    if (da.n > a.mindest) return '<br><span class="klein">' + esc(text) + '</span>';
+    return '<br><span class="knapp">' + esc(text + ' erreicht, im Lager: ' + (da.n ? mindestText(a.verpackung, da.n) : 'nichts')) + '</span>';
+  }
   function artikelVon(nr) { return S.stamm.artikel.filter(function (x) { return x.nr === nr; })[0]; }
   /** Kilo bzw. Stück, die beim Auslagern von m Paletten abgehen (Anteil an dem, was dort liegt). */
   function abgang(e, m) { return e.ohne || !e.menge ? 0 : m === e.menge ? wertVon(e) : rund(wertVon(e) * m / e.menge); }
@@ -611,7 +640,7 @@
     function material(name, verp, sackKg, saecke, gewicht) {
       var v = VERPACKUNG[verp] || { lager: '', einheit: '' };
       return { nr: name, name: name, lager: v.lager, einheit: v.einheit, verpackung: verp,
-        sackKg: sackKg || 0, saecke: saecke || 0, gewicht: gewicht || 0 };
+        sackKg: sackKg || 0, saecke: saecke || 0, gewicht: gewicht || 0, mindest: 0 };
     }
     var artikel = [
       material('ADSTIF', 'Säcke auf Palette', 25, 54, 1350),
@@ -802,6 +831,7 @@
       materialSpeichern: function (d) {
         var alt = d.alt ? art(d.alt) : null, m = map();
         var neuM = material(d.alt || d.material, d.verpackung, zahl(d.sackKg), zahl(d.saecke), zahl(d.gewicht));
+        neuM.mindest = zahl(d.mindest) || 0;
         if (alt && alt.verpackung !== neuM.verpackung && Object.keys(m).some(function (k) { return m[k] > 0 && k.split('|')[1] === alt.nr; })) {
           throw new Error('Von ' + alt.nr + ' liegt noch Bestand im Lager. Die Verpackung lässt sich erst ändern, wenn er ausgelagert ist.');
         }
@@ -1413,7 +1443,11 @@
     ['buchen', 'bestand', 'verlauf', 'material', 'lagerort'].forEach(function (t) { zeigen($('tab-' + t), t === name); });
     if (name === 'bestand') ladeBestand().catch(function (e) { meldung(e.message, false); });
     if (name === 'verlauf') { verlaufNamen(); ladeVerlauf(); }
-    if (name === 'material') { matLeeren(); zeigeMaterial(); }
+    if (name === 'material') {
+      matLeeren(); zeigeMaterial();
+      // Für den Vergleich mit dem Mindestbestand den aktuellen Bestand holen
+      if (S.stamm.artikel.some(function (a) { return a.mindest; })) ladeBestand().then(zeigeMaterial).catch(function () {});
+    }
     if (name === 'lagerort') { ortLeeren(); zeigeOrte(); }
     window.scrollTo(0, 0);
   }
@@ -1589,7 +1623,7 @@
 
   /** Formular leeren; mit Artikel m zum Ändern füllen. typ = Knopf, der ohne m gewählt sein soll. */
   function matLeeren(m, typ) {
-    felderLeeren(['matName', 'matSack', 'matAnzahl', 'matGewicht']);
+    felderLeeren(['matName', 'matSack', 'matAnzahl', 'matGewicht', 'matMindest']);
     S.matVersuch = false;
     S.matAlt = m || null;
     S.matRechnet = '';   // welches Feld die App ausrechnet: 'matAnzahl', 'matGewicht' oder keins
@@ -1605,6 +1639,7 @@
       $('matSack').value = zahlFeld(m.sackKg);
       $('matAnzahl').value = zahlFeld(m.saecke);
       $('matGewicht').value = zahlFeld(m.gewicht);
+      $('matMindest').value = zahlFeld(m.mindest);
       if (m.saecke && m.verpackung === 'Säcke auf Palette' && !matWiderspruch(m)) S.matRechnet = 'matGewicht';
     }
     matPruefen();
@@ -1667,6 +1702,15 @@
     }
     if (!fehler && hatKg && !(kg > 0 && kg <= 5000) && !einzeln && verp) fehler = 'Das Gewicht muss über 0 und höchstens 5.000 kg sein.';
     if (!fehler && !sackOk && $('matSack').value.trim()) fehler = 'Das Sackgewicht muss über 0 und höchstens 1.500 kg sein.';
+    // Mindestbestand: freiwillig, Kilo mit Komma erlaubt, Säcke und Paletten nur ganz
+    var mEinheit = mindestEinheit(verp), mRoh = $('matMindest').value.trim(), mZahl = zahl(mRoh);
+    var mindestOk = !mRoh || (mZahl >= 0 && mZahl <= 1000000 && (mEinheit === 'kg' || Math.floor(mZahl) === mZahl));
+    var mDa = S.matAlt && S.matAlt.verpackung === verp ? imLager(S.matAlt) : null;
+    zeigen($('matMindestBox'), !!verp);
+    $('matMindestEinheit').textContent = mEinheit;
+    $('matMindest').placeholder = 'z. B. ' + (karton ? '1' : einzeln ? '4' : '2000');
+    $('matMindestHinweis').textContent = 'Gilt für alle Lagerplätze zusammen.' + (mDa ? ' Zurzeit im Lager: ' + (mDa.n ? mindestText(verp, mDa.n) : mDa.ohne ? 'Ware' : 'nichts') + (mDa.ohne ? ', teilweise ohne Gewicht' : '') + '.' : '');
+    if (!fehler && !mindestOk && verp) fehler = mEinheit === 'kg' ? 'Der Mindestbestand muss eine Zahl sein, höchstens 1.000.000 kg.' : 'Der Mindestbestand muss eine ganze Zahl sein.';
     $('matHinweis').textContent = fehler;
     zeigen($('matHinweis'), !!fehler);
     $('matRechnung').textContent = rechnung;
@@ -1677,7 +1721,8 @@
     $('matSack').classList.toggle('fehlt', !sackOk && rotAb('matSack', S.matVersuch));
     $('matAnzahl').classList.toggle('fehlt', passtNicht || (!anzahlOk && (hatAnz || S.matVersuch)));
     $('matGewicht').classList.toggle('fehlt', passtNicht || (!gewichtOk && (hatKg || S.matVersuch)));
-    $('btnMat').disabled = S.busy || !name || doppelt || !verp || !sackOk || !anzahlOk || !gewichtOk || passtNicht;
+    $('matMindest').classList.toggle('fehlt', !mindestOk);
+    $('btnMat').disabled = S.busy || !name || doppelt || !verp || !sackOk || !anzahlOk || !gewichtOk || passtNicht || !mindestOk;
   }
 
   /**
@@ -1730,7 +1775,7 @@
       var falsch = matWiderspruch(a), g = ['Bitte prüfen', S.matTyp][rang(a)];
       var kopf = g === gruppe ? '' : '<tr class="gruppe"><td colspan="2">' + g + '</td></tr>';
       gruppe = g;
-      return kopf + '<tr class="tippbar" data-nr="' + esc(a.nr) + '"><td><b>' + esc(a.name) + '</b><br>' + (falsch ? '<span class="falsch">Passt nicht zusammen: ' + esc(falsch) + '</span>' : '<span class="klein">' + esc(matText(a)) + '</span>') + '</td><td class="zahl"><button type="button" class="stornoBtn" style="color:#f4f7f8;border-color:#555e63">Ändern</button></td></tr>';
+      return kopf + '<tr class="tippbar" data-nr="' + esc(a.nr) + '"><td><b>' + esc(a.name) + '</b><br>' + (falsch ? '<span class="falsch">Passt nicht zusammen: ' + esc(falsch) + '</span>' : '<span class="klein">' + esc(matText(a)) + '</span>') + mindestZeile(a) + '</td><td class="zahl"><button type="button" class="stornoBtn" style="color:#f4f7f8;border-color:#555e63">Ändern</button></td></tr>';
     }).join('') + '</table>' : '<p class="klein">' + (q ? 'Keine Treffer' : S.matTyp === 'Kartonagen' ? 'Noch keine Kartonagen angelegt' : 'Noch kein Material angelegt') + '</p>';
   }
 
@@ -1743,7 +1788,8 @@
       material: $('matName').value.trim(), verpackung: verp,
       sackKg: aufPal || verp === 'Einzelsäcke' ? $('matSack').value : '',
       saecke: aufPal || verp === 'Kartonagen' ? $('matAnzahl').value : '',
-      gewicht: aufPal || verp === 'Octabin' ? $('matGewicht').value : ''
+      gewicht: aufPal || verp === 'Octabin' ? $('matGewicht').value : '',
+      mindest: $('matMindest').value.trim()
     }).then(function (r) {
       meldung('✓ ' + r.text, true);
       matLeeren(null, S.matTyp);
@@ -1972,7 +2018,7 @@
       });
     });
     $('matVerp').innerHTML = '<option value="">Bitte wählen …</option>' + Object.keys(VERPACKUNG).filter(function (v) { return v !== 'Kartonagen'; }).map(function (v) { return '<option value="' + v + '">' + (VERPACKUNG[v].anzeige || v) + '</option>'; }).join('');
-    ['matName', 'matSack', 'matAnzahl', 'matGewicht'].forEach(function (id) {
+    ['matName', 'matSack', 'matAnzahl', 'matGewicht', 'matMindest'].forEach(function (id) {
       $(id).addEventListener('input', function () {
         $(id).dataset.beruehrt = '1';
         if (id === 'matAnzahl') S.matRechnet = 'matGewicht';
@@ -1983,7 +2029,7 @@
     });
     // Andere Verpackung, andere Felder: nichts Falsches mitnehmen, übliche Gewichte vorschlagen
     function verpackungGewechselt() {
-      felderLeeren(['matSack', 'matAnzahl', 'matGewicht']);
+      felderLeeren(['matSack', 'matAnzahl', 'matGewicht', 'matMindest']);   // auch der Mindestbestand: die Einheit kann eine andere sein
       S.matRechnet = '';
       S.matVersuch = false;
       var g = matVerpackung();
